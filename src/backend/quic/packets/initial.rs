@@ -24,7 +24,7 @@ use crate::backend::crypto::quic::{KeySet, QuicKeySchedule};
 use crate::backend::quic::packets::frames::Frame;
 use crate::backend::quic::packets::utils::{decode_variable_length_integer, encode_variable_length_integer, encode_variable_length_integer_from_vec, reconstruct_packet_number};
 use crate::backend::server::connection::Connection;
-use crate::backend::utils::to_u64;
+use crate::backend::utils::{push_sorted, to_u64};
 
 /// The token and length are both stored as variable length integers, so
 /// their actual lengths aren't necessarily 8 bytes.
@@ -35,7 +35,7 @@ pub struct InitialPacket {
 
     version: [u8; 4],
     dc_id_len: u8,
-    dc_id: Vec<u8>, // this is actually material for key generation
+    pub dc_id: Vec<u8>, // this is actually material for key generation
     sc_id_len: u8,
     sc_id: Vec<u8>,
 
@@ -152,7 +152,16 @@ impl InitialPacket {
         // Updates the connection's state
         connection.quic_key_schedule = key_schedule;
         connection.dc_ids.insert(dc_id.clone());
-        connection.packet_numbers.highest_received = Some(to_u64(&packet_number).unwrap());
+        if connection.packet_numbers.highest_received.is_none() ||
+            connection.packet_numbers.highest_received.clone().unwrap() <
+                to_u64(&packet_number).unwrap() {
+            connection.packet_numbers.highest_received = Some(to_u64(&packet_number).unwrap());
+        }
+
+        push_sorted(
+            &mut connection.packet_numbers.packets_received,
+            to_u64(&packet_number).unwrap()
+        );
 
         InitialPacket {
             protected_first_byte,

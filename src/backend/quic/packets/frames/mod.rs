@@ -1,5 +1,6 @@
 use crate::backend::quic::packets::frames::crypto::Crypto;
 use crate::backend::quic::packets::frames::padding::Padding;
+use crate::backend::server::connection::Connection;
 
 pub mod crypto;
 pub mod padding;
@@ -30,7 +31,7 @@ impl Frame {
             result.push(
                 match data[position] {
                     0x00 => Frame::Padding(Padding::new(data, &mut position)),
-                    0x06 => Frame::Crypto(Crypto::new(data, &mut position)),
+                    0x06 => Frame::Crypto(Crypto::from(data, &mut position)),
 
                     _ => Frame::Unimplemented
                 }
@@ -38,5 +39,9 @@ impl Frame {
         }
 
         Ok(result)
+    }
+
+    pub fn eval(connection: &mut Connection, frames: &Vec<Frame>) {
+
     }
 }
