@@ -10,14 +10,12 @@ pub fn init_tables() -> Vec<(String, Schema)> {
 pub struct User {
     pub username: String,
     pub pswdhash: String,
-    pub score: u32,
-    pub keys: Vec<u8>,
 }
 
 impl TableStruct for User {
 
     fn from(data: Row) -> Result<Self, DbError> {
-        if data.datacols.len() != 4 {
+        if data.datacols.len() != 2 {
             return Err(DbError::ColFormat);
         }
 
@@ -30,15 +28,7 @@ impl TableStruct for User {
             Column::CharVec(hash) => hash,
             _ => return Err(DbError::ColFormat),
         };
-        let score = match datacols.next().unwrap() {
-            Column::UInt(score) => score,
-            _ => return Err(DbError::ColFormat),
-        };
-        let keys = match datacols.next().unwrap() {
-            Column::VecU8(keys) => keys,
-            _ => return Err(DbError::ColFormat),
-        };
-        Ok(User{username: username, pswdhash: pswdhash, score: score, keys: keys})
+        Ok(User{username: username, pswdhash: pswdhash})
     }
 
     fn to(self) -> Row {
@@ -46,8 +36,6 @@ impl TableStruct for User {
             datacols: vec![
             Column::CharVec(self.username),
             Column::CharVec(self.pswdhash),
-            Column::UInt(self.score),
-            Column::VecU8(self.keys),
         ]
         }
     }
