@@ -1,4 +1,4 @@
-use crate::database::{Row, Schema, DbError, Column, ColumnType::*, Table};
+use crate::database::{Row, Schema, DbError, Column, ColumnType::*};
 
 pub fn init_tables() -> Vec<(String, Schema)> {
     let user = Schema{cols: vec![CharVec,CharVec,UInt,VecU8]};
@@ -7,25 +7,6 @@ pub fn init_tables() -> Vec<(String, Schema)> {
     ]
 }
 
-pub enum TableEnum {
-    User,
-}
-
-impl TableEnum {
-    // this converts enums to file path names
-    pub fn as_str(&self) -> String {
-        match self {
-            TableEnum::User => "user".to_string(),
-        }
-    }
-}
-
-pub enum DbResponseContent {
-    User(Table<User>),
-    Empty,
-}
-
-#[derive(Clone)]
 pub struct User {
     pub username: String,
     pub pswdhash: String,
@@ -35,7 +16,7 @@ pub struct User {
 
 impl TableStruct for User {
 
-    fn from_row(data: Row) -> Result<Self, DbError> {
+    fn from(data: Row) -> Result<Self, DbError> {
         if data.datacols.len() != 4 {
             return Err(DbError::ColFormat);
         }
@@ -73,8 +54,8 @@ impl TableStruct for User {
 
 }
 
-pub trait TableStruct: Sized + Clone {
-    fn from_row(data: Row) -> Result<Self, DbError>;
+pub trait TableStruct: Sized {
+    fn from(data: Row) -> Result<Self, DbError>;
 
     fn to(self) -> Row;
 }
