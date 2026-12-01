@@ -9,7 +9,12 @@ fn add_one_hundred_rows_then_delete_all() {
         usertable.add(User { username: format!("user{}", &i), pswdhash: "randomcraphere".into() });
     }
     db.write_table(&tablename, usertable).unwrap();
-    let usertable = db.read_table::<User>(&tablename).unwrap();
+    let mut usertable = db.read_table::<User>(&tablename).unwrap();
     assert!(usertable.rows().iter().count() >= 100);
-
+    let to_delete: Vec<u32> = usertable.rows().iter().map(|(x, _)| **x).collect();
+    for i in to_delete.into_iter() {
+        usertable.remove(i);
+    }
+    db.write_table(&tablename, usertable).unwrap();
+    assert!(db.read_table::<User>(&tablename).unwrap().rows().iter().count() == 0);
 }

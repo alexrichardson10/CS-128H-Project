@@ -1,7 +1,7 @@
 use crate::database::{Row, Schema, DbError, Column, ColumnType::*};
 
 pub fn init_tables() -> Vec<(String, Schema)> {
-    let user = Schema{cols: vec![CharVec,CharVec,UInt,VecU8]};
+    let user = Schema{cols: vec![CharVec,CharVec]};
     vec![
         (String::from("user"), user),
     ]
