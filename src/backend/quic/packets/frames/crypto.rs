@@ -55,30 +55,40 @@ impl Serialize for ServerHello {
     fn serialize(&self) -> Vec<u8> {
         let mut result: Vec<u8> = Vec::new();
 
-        result.push(((self.legacy_version >> 8) & 255) as u8);
-        result.push((self.legacy_version & 255) as u8);
+        result.push(0x02);
 
-        result.extend(&self.random);
+        let mut body: Vec<u8> = Vec::new();
+        body.push(((self.legacy_version >> 8) & 255) as u8);
+        body.push((self.legacy_version & 255) as u8);
 
-        result.push(self.legacy_session_id_echo.len() as u8);
-        result.extend(&self.legacy_session_id_echo);
+        body.extend(&self.random);
 
-        result.push(((self.cipher_suite >> 8) & 255) as u8);
-        result.push((self.cipher_suite & 255) as u8);
+        body.push(self.legacy_session_id_echo.len() as u8);
+        body.extend(&self.legacy_session_id_echo);
 
-        result.push(self.legacy_compression_method);
+        body.push(((self.cipher_suite >> 8) & 255) as u8);
+        body.push((self.cipher_suite & 255) as u8);
+
+        body.push(self.legacy_compression_method);
 
         let mut extensions_len: u16 = 0;
         for extension in &self.extensions {
             extensions_len += extension.serialize().len() as u16;
         }
 
-        result.push(((extensions_len >> 8) & 255) as u8);
-        result.push((extensions_len & 255) as u8);
+        body.push(((extensions_len >> 8) & 255) as u8);
+        body.push((extensions_len & 255) as u8);
 
         for extension in &self.extensions {
-            result.extend(extension.serialize());
+            body.extend(extension.serialize());
         }
+
+        let length: u32 = body.len() as u32;
+        result.push(((length >> 16) & 255) as u8);
+        result.push(((length >> 8) & 255) as u8);
+        result.push((length & 255) as u8);
+
+        result.extend(body);
 
         result
     }
