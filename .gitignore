@@ -6,3 +6,5 @@ Cargo.lock
 
 # Database
 
+/data/maindb/user
+/data/testdb/user
