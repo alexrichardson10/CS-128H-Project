@@ -1,6 +1,8 @@
+use crate::backend::quic::packets::frames::ack::Ack;
 use crate::backend::quic::packets::frames::crypto::Crypto;
 use crate::backend::quic::packets::frames::padding::Padding;
 use crate::backend::server::connection::Connection;
+use crate::backend::utils::Serialize;
 
 pub mod crypto;
 pub mod padding;
@@ -15,6 +17,7 @@ pub enum ParseError {
 pub enum Frame {
     Crypto(Crypto),
     Padding(Padding),
+    Ack(Ack),
     Unimplemented
 }
 
@@ -30,7 +33,7 @@ impl Frame {
         while position < data.len() {
             result.push(
                 match data[position] {
-                    0x00 => Frame::Padding(Padding::new(data, &mut position)),
+                    0x00 => Frame::Padding(Padding::from(data, &mut position)),
                     0x06 => Frame::Crypto(Crypto::from(data, &mut position)),
 
                     _ => Frame::Unimplemented
@@ -41,7 +44,43 @@ impl Frame {
         Ok(result)
     }
 
-    pub fn eval(connection: &mut Connection, frames: &Vec<Frame>) {
+    pub fn eval(connection: &mut Connection, frames: &mut Vec<Frame>) {
+        let mut cryptos_found: bool = false;
 
+        for frame in frames {
+            match frame {
+                Frame::Crypto(c) => {
+                    connection.pending_crypto_stream.push(c.clone());
+                    cryptos_found = true;
+                }, 
+                // choosing to ignore the contents of these frames, much easier 
+                Frame::Padding(p) => {
+                    continue
+                }
+                Frame::Ack(a) => {
+                    continue
+                },
+                Frame::Unimplemented => {
+                    continue
+                },
+            }
+        }
+
+        if cryptos_found {
+            Crypto::parse(connection);
+        }
+        
+        // this should clear here but the compiler gets angry
+    }
+}
+
+impl Serialize for Frame {
+    fn serialize(&self) -> Vec<u8> {
+        match self {
+            Frame::Crypto(c) => c.serialize(),
+            Frame::Ack(a) => a.serialize(),
+            Frame::Padding(p) => p.serialize(),
+            Frame::Unimplemented => unreachable!()
+        }
     }
 }

@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::future::pending;
 use crate::backend::crypto::diffie_hellman::Keys;
 use crate::backend::crypto::quic::QuicKeySchedule;
 use crate::backend::crypto::tls::TlsKeySchedule;
@@ -23,7 +24,10 @@ pub struct Connection {
     pub keys: Keys,
     pub tls_key_schedule: TlsKeySchedule,
     pub quic_key_schedule: QuicKeySchedule,
-    pub crypto_data: CryptoData,
+    
+    // probably a better way to store this or way I can get it from what's already here, but
+    // I'm tired and this is easy. Too Bad! ;)
+    pub legacy_session_id: Vec<u8>,
 
     pub dc_ids: HashSet<Vec<u8>>,
 
@@ -36,6 +40,8 @@ pub struct Connection {
 
     // storing this is DEFINITELY not necessary, but I'm going to do it anyway.
     pub packet_history: Vec<Packet>,
+    
+    pub current_state: u8, // a flag to determine what to send next
 }
 
 impl Connection {
@@ -43,8 +49,9 @@ impl Connection {
         Connection::default()
     }
 
-    /// Parses a packet sent from a client, updates the connection's state accordingly.
-    pub fn parse_packet(&mut self, packet: &Vec<u8>) -> Result<Vec<Frame>, ParseError> {
+    /// Parses a packet sent from a client, updates the connection's state accordingly, 
+    /// may or may not return a packet to send to client 
+    pub fn parse_packet(&mut self, packet: &Vec<u8>) -> Result<Option<Vec<u8>>, ParseError> {
         if packet.is_empty() {
             return Err(ParseError::Empty);
         }
@@ -54,10 +61,15 @@ impl Connection {
             // Initial packet branch
             if packet[0] & 48 == 0 {
                 let parsed_packet: InitialPacket = InitialPacket::from(self, packet);
-                let frames: Vec<Frame> = parsed_packet.frames.clone();
+                let mut frames: Vec<Frame> = parsed_packet.frames.clone();
                 self.packet_history.push(Initial(parsed_packet));
+                Frame::eval(self, &mut frames);
+                
+                if self.current_state == 1 {
+                    return Ok(Some(self.make_response().unwrap()));
+                }
 
-                return Ok(frames);
+                return Ok(None);
             }
 
             todo!()
@@ -69,7 +81,19 @@ impl Connection {
         }
     }
 
-    pub fn eval_frames(&mut self, frames: &Vec<Frame>) {
-
+    pub fn eval_frames(&mut self, frames: &mut Vec<Frame>) {
+        Frame::eval(self, frames);
+    }
+    
+    pub fn make_response(&mut self) -> Option<Vec<u8>> {
+        if self.current_state == 0 {
+            return None;
+        }
+        
+        if self.current_state == 1 {
+            return Some(InitialPacket::make_response_to(self).serialize());    
+        }
+        
+        None
     }
 }

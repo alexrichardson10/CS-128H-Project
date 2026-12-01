@@ -1,30 +1,12 @@
-/*
-Initial Packet {
-  Header Form (1) = 1,
-  Fixed Bit (1) = 1,
-  Long Packet Type (2) = 0,
-  Reserved Bits (2),         # Protected
-  Packet Number Length (2),  # Protected
-  Version (32),
-  DCID Len (8),
-  Destination Connection ID (0..160),
-  SCID Len (8),
-  Source Connection ID (0..160),
-  Token Length (i),
-  Token (..),
-  Length (i),
-  Packet Number (8..32),     # Protected
-  Protected Payload (0..24), # Skipped Part
-  Protected Payload (128),   # Sampled Part
-  Protected Payload (..)     # Remainder
-}
- */
 use crate::backend::crypto::{aead_aes_128_gcm, aes_128_ecb};
 use crate::backend::crypto::quic::{KeySet, QuicKeySchedule};
+use crate::backend::quic::packets::frames::crypto::{Crypto, HandshakeType};
 use crate::backend::quic::packets::frames::Frame;
+use crate::backend::quic::packets::frames::padding::Padding;
+use crate::backend::quic::packets::Packet;
 use crate::backend::quic::packets::utils::{decode_variable_length_integer, encode_variable_length_integer, encode_variable_length_integer_from_vec, reconstruct_packet_number};
 use crate::backend::server::connection::Connection;
-use crate::backend::utils::{push_sorted, to_u64};
+use crate::backend::utils::{add_one, push_sorted, u64_to_vec, vec_to_u64, Serialize};
 
 /// The token and length are both stored as variable length integers, so
 /// their actual lengths aren't necessarily 8 bytes.
@@ -154,13 +136,13 @@ impl InitialPacket {
         connection.dc_ids.insert(dc_id.clone());
         if connection.packet_numbers.highest_received.is_none() ||
             connection.packet_numbers.highest_received.clone().unwrap() <
-                to_u64(&packet_number).unwrap() {
-            connection.packet_numbers.highest_received = Some(to_u64(&packet_number).unwrap());
+                vec_to_u64(&packet_number).unwrap() {
+            connection.packet_numbers.highest_received = Some(vec_to_u64(&packet_number).unwrap());
         }
 
         push_sorted(
             &mut connection.packet_numbers.packets_received,
-            to_u64(&packet_number).unwrap()
+            vec_to_u64(&packet_number).unwrap()
         );
 
         InitialPacket {
@@ -212,20 +194,25 @@ impl InitialPacket {
         result
     }
 
-    /*/// Makes a response to the other initial packet provided. A lot of things
+    /// Makes a response to the other initial packet provided. A lot of things
     /// are hard-coded here that really shouldn't be. I'm forcing a particular
     /// encryption algorithm (I was too lazy to implement more) and doing a lot
     /// of horrible things here that should really get this thrown away. Too Bad!
-    pub fn make_response_to(other: &InitialPacket) -> InitialPacket {
-        let first_byte = 128 + 64;
+    pub fn make_response_to(connection: &mut Connection) -> InitialPacket {
+        // THIS IS PROBABLY BAD. SHOULD BE A SMARTER WAY FOR THIS!!!!
+        let other: InitialPacket = match connection.packet_history[0].clone() {
+            Packet::Initial(i) => i,
+        };
+
+        let first_byte = 128 + 64 + 2 + 1;
 
         let version: [u8; 4] = other.version.clone();
 
-        let dc_id_len: u8 = other.dc_id_len;
-        let dc_id: Vec<u8> = other.dc_id.clone();
+        let dc_id_len: u8 = other.sc_id_len;
+        let dc_id: Vec<u8> = other.sc_id.clone();
 
-        let sc_id_len: u8 = other.sc_id_len;
-        let sc_id: Vec<u8> = other.sc_id.clone();
+        let sc_id_len: u8 = other.dc_id_len;
+        let sc_id: Vec<u8> = other.dc_id.clone();
 
         // this is one of the areas the packets differ
         // I obviously don't have a token to show the client, that's *THEIR* job.
@@ -233,12 +220,78 @@ impl InitialPacket {
         let token_len: u64 = 0;
         let token: Vec<u8> = Vec::new();
 
-        // these are the same because I'm not bothering to shorten them.
-        let packet_number: Vec<u8> = Vec::from([0u8]);
-        let reconstructed_packet_number: Vec<u8> = Vec::from([0u8]);
+        let length_bytes_read: u64 = 4;
+
+        let packet_number: Vec<u8> = if connection.packet_numbers.highest_sent.is_some() {
+            add_one(u64_to_vec(connection.packet_numbers.highest_sent.unwrap()))
+        } else {
+            Vec::from([0, 0, 0, 0])
+        };
+        let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
+
+        let mut frames: Vec<Frame> = Vec::new();
+        frames.push(Frame::Crypto(Crypto::new(connection, HandshakeType::ServerHello)));
+        frames.push(Frame::Padding(Padding::new(1200 - frames[0].serialize().len())));
+
+        let mut packet_payload: Vec<u8> = Vec::new();
+        for frame in &frames {
+            packet_payload.extend(frame.serialize());
+        }
+
+        let mut length: u64 = packet_payload.len() as u64;
+        length += packet_number.len() as u64;
+        length += 16; // auth tag
+
+        // makes associated_data
+        // find a better way later
+        // I think this is right, basically just copied the serialization func
+        let mut associated_data: Vec<u8> = Vec::new();
+        associated_data.push(first_byte);
+        associated_data.extend(version);
+        associated_data.push(dc_id_len);
+        associated_data.extend(dc_id.clone());
+        associated_data.push(sc_id_len);
+        associated_data.extend(sc_id.clone());
+        associated_data.extend(encode_variable_length_integer (
+            token_len_bytes_read as usize,
+            token_len.clone()
+        ).unwrap());
+        associated_data.extend(token.clone());
+        associated_data.extend(encode_variable_length_integer (
+            length_bytes_read as usize,
+            length
+        ).unwrap());
+        associated_data.extend(packet_number.clone());
+
+        let server_keys: KeySet = connection.quic_key_schedule.server_initial_keys.clone().unwrap();
+        let encrypted_data: Vec<u8> = aead_aes_128_gcm::encrypt(
+            &server_keys.key,
+            &server_keys.iv,
+            &packet_number,
+            &associated_data,
+            &packet_payload,
+        ).unwrap();
+
+        let encrypted_packet_payload: Vec<u8> =
+            encrypted_data[0..(encrypted_data.len() - 16)].to_vec();
+        let authentication_tag: [u8; 16] =
+            encrypted_data[encrypted_data.len() - 16..].try_into().unwrap();
+
+        // header protection
+        let sample: [u8; 16] = encrypted_packet_payload[0..16].try_into().unwrap();
+        let mask: [u8; 5] = aes_128_ecb::encrypt(
+            server_keys.hp.try_into().unwrap(),
+            sample)[0..5].try_into().unwrap();
+
+        let protected_first_byte: u8 = first_byte ^ (mask[0] & 0x0f);
+
+        let mut protected_packet_number: Vec<u8> = packet_number.clone();
+        for i in 0..packet_number.len() {
+            protected_packet_number[i] ^= mask[i + 1];
+        }
 
         InitialPacket {
-            protected_first_byte: u8,
+            protected_first_byte,
             first_byte,
 
             version,
@@ -251,20 +304,20 @@ impl InitialPacket {
             token_len,
             token,
 
-            length_bytes_read: u64,
-            length: u64,
+            length_bytes_read,
+            length,
 
-            protected_packet_number: Vec<u8>,
+            protected_packet_number,
             packet_number,
             reconstructed_packet_number,
 
-            encrypted_packet_payload: Vec<u8>, // at least 1 byte
-            packet_payload: Vec<u8>,
+            encrypted_packet_payload,
+            packet_payload,
 
-            authentication_tag: [u8; 16],
-            associated_data: Vec<u8>,
+            authentication_tag,
+            associated_data,
 
-            frames: Vec<Frame>,
+            frames,
         }
-    }*/
+    }
 }

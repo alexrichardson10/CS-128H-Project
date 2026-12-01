@@ -1,6 +1,6 @@
 use crate::backend::quic::packets::utils::{encode_variable_length_integer};
 use crate::backend::server::connection::{Connection, PacketNumbers};
-
+use crate::backend::utils::Serialize;
 /*
 ACK Frame {
   Type (i) = 0x02..0x03,
@@ -13,7 +13,7 @@ ACK Frame {
 }
  */
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Ack {
     ack_type: u8,
     largest_acknowledged: u64,
@@ -85,8 +85,10 @@ impl Ack {
             ecn_ce_count,
         }
     }
+}
 
-    pub fn serialize(&self) -> Vec<u8> {
+impl Serialize for Ack { 
+    fn serialize(&self) -> Vec<u8> {
         let mut result: Vec<u8> = Vec::new();
 
         result.push(self.ack_type);

@@ -1,4 +1,4 @@
-use crate::backend::quic::packets::frames::Frame;
+use std::net::UdpSocket;
 use crate::backend::quic::packets::Packet;
 use crate::backend::quic::packets::utils::{extract_dc_id, ParseError};
 use crate::backend::server::connection::Connection;
@@ -7,7 +7,8 @@ pub mod connection;
 
 #[derive(Debug)]
 pub enum PacketParseError {
-    BadDcId
+    BadDcId,
+    ParseError,
 }
 
 pub struct Server {
@@ -23,7 +24,8 @@ impl Server {
         }
     }
 
-    pub fn parse_packet(&mut self, packet: &Vec<u8>) -> Result<Packet, PacketParseError> {
+    pub fn parse_packet(&mut self, packet: &Vec<u8>)
+        -> Result<(Packet, Option<Vec<u8>>), PacketParseError> {
         let dc_id: Result<Vec<u8>, ParseError> = extract_dc_id(&packet);
         if dc_id.is_err() {
             return Err(PacketParseError::BadDcId);
@@ -40,10 +42,16 @@ impl Server {
             connection = self.connections.last_mut().unwrap();
         }
 
-        let frames: Result<Vec<Frame>, ParseError> = connection.parse_packet(&packet);
-        // todo!() parse frames
+        let response: Result<Option<Vec<u8>>, ParseError> = connection.parse_packet(&packet);
 
-        Ok(connection.packet_history[connection.packet_history.len() - 1].clone())
+        if response.is_ok() {
+            return Ok((
+                connection.packet_history[connection.packet_history.len() - 1].clone(),
+                response.unwrap()
+            ));
+        }
+
+        Err(PacketParseError::ParseError)
     }
 
     pub fn get_connection(&mut self, dc_id: Vec<u8>) -> Option<&mut Connection> {
@@ -54,5 +62,56 @@ impl Server {
         }
 
         None
+    }
+
+    pub fn start(&mut self) {
+        let mut server: Server = Server::new();
+        let socket: UdpSocket = UdpSocket::bind("127.0.0.1:12345").unwrap();
+
+        println!("Listening on {}", socket.local_addr().unwrap());
+
+        let mut counter: usize = 0;
+
+        loop {
+            if counter == 2 { break; }
+
+            // have to define a maximum size for the buffer
+            let mut buf: [u8; 1500] = [0; 1500];
+            let (amt, src) = socket.recv_from(&mut buf).unwrap();
+
+            println!("\n\n\n\n\n");
+            println!(" ////////////////////////////// NEW PACKET //////////////////////////////");
+            println!("\n\n\n\n\n");
+
+            println!("amt: {}, src: {}", amt, src);
+            // println!("buf: {:?}", buf);
+
+
+            let packet: Vec<u8> = buf[0..amt].to_vec();
+
+            let (parsed_packet, response) = server.parse_packet(&packet).unwrap();
+
+            match parsed_packet {
+                Packet::Initial(initial) => {
+                    println!("Packet Number: {:?}", initial.reconstructed_packet_number);
+                    println!("Frames: {:?}", initial.frames);
+                }
+            }
+
+            if response.is_some() {
+                println!("Response: {:?}", response.clone().unwrap());
+                let bytes_sent = socket.send_to(&*response.unwrap(), src);
+                println!("bytes_sent: {}", bytes_sent.unwrap());
+            }
+
+            // println!("parsed_packet: {:?}", parsed_packet);
+
+            counter += 1;
+        }
+
+        for connection in &mut self.connections {
+            println!("Connection: {:?}", connection.dc_ids);
+        }
+
     }
 }

@@ -7,7 +7,7 @@ use crate::backend::quic::packets::Packet;
 use crate::backend::quic::packets::utils::decode_variable_length_integer;
 use crate::backend::server::connection::Connection;
 use crate::backend::server::Server;
-use crate::backend::utils::string_to_vec;
+use crate::backend::utils::{string_to_vec, Serialize};
 
 #[test]
 /// Parses variable_length_integers from packet headers using the test vectors at
@@ -130,7 +130,9 @@ pub fn client_initial() {
     )).unwrap(); */
 
     let packet1_parsed: InitialPacket;
-    match server.parse_packet(&packet1).unwrap() {
+    let (parsed_packet, response) =
+        server.parse_packet(&packet1).unwrap();
+    match parsed_packet {
         Packet::Initial(p) => packet1_parsed = p,
     }
 
@@ -156,6 +158,8 @@ pub fn client_initial() {
     let ack1: Ack = Ack::new(connection1);
     println!("Ack: {:?}", ack1);
     println!("Serialized Ack: {:?}", ack1.serialize());
+
+    println!("response: {:?}", response);
 
     //assert_eq!(packet2, serialized_packet2);
 }

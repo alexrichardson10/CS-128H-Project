@@ -47,18 +47,56 @@ pub enum ParseError {
     TooLarge
 }
 
-pub fn to_u64(value: &Vec<u8>) -> Result<u64, ParseError> {
+/// This controls the Serialization for most of the things in the project, meaning I 
+/// can serialize variable types a lot faster and without cumbersome match statements 
+/// everywhere.
+pub trait Serialize {
+    fn serialize(&self) -> Vec<u8>;
+}
+
+pub fn vec_to_u64(value: &Vec<u8>) -> Result<u64, ParseError> {
     if value.len() > 8 {
         return Err(ParseError::TooLarge);
     }
 
     let mut result: u64 = 0;
     for i in value {
-        result <= 8;
+        result <<= 8;
         result += *i as u64;
     }
 
     Ok(result)
+}
+
+pub fn u64_to_vec(mut value: u64) -> Vec<u8> {
+    let mut result: Vec<u8> = Vec::new();
+
+    for i in 0..8 {
+        result.insert(0, (value % 255) as u8);
+        value >>= 8;
+    }
+
+    result
+}
+
+pub fn add_one(mut value: Vec<u8>) -> Vec<u8> {
+    if value.len() == 0 {
+        return Vec::from([1]);
+    }
+
+    for i in (0..value.len()).rev() {
+        if value[i] == 255 {
+            value[i] = 0;
+            continue;
+        }
+
+        value[i] += 1;
+        return value;
+    }
+
+    value.insert(0, 1);
+
+    value
 }
 
 pub fn push_sorted<T: PartialOrd>(arr: &mut Vec<T>, value: T) {
