@@ -17,4 +17,5 @@ fn add_one_hundred_rows_then_delete_all() {
     }
     db.write_table(&tablename, usertable).unwrap();
     assert!(db.read_table::<User>(&tablename).unwrap().rows().iter().count() == 0);
+    db.compact(&tablename);
 }

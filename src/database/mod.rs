@@ -66,6 +66,7 @@ impl Database {
         Ok(Table{table: table, to_delete: vec![], to_append: vec![], byte_offset_map: offset_map})
     }
 
+    /// consumes table and applies the changes stored
     pub fn write_table<T: TableStruct>(&self, tablename: &String, mut table: Table<T>) -> Result<(), DbError> {
         let _schema = self.get_table(tablename)?;
 
@@ -93,6 +94,22 @@ impl Database {
         }
 
         Ok(())
+    }
+
+    /// deletes all lines that are marked deleted, shrinks space consumed
+    /// DO NOT use this while a table has been read
+    pub fn compact(&self, tablename: &String) {
+        let path = self.table_path(tablename);
+
+        let contents = fs::read_to_string(&path).unwrap();
+
+        let filtered = contents
+            .lines()
+            .filter(|line| !line.starts_with('D'))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        fs::write(path, filtered).unwrap();
     }
 
     fn table_path(&self, tablename: &String) -> String {
