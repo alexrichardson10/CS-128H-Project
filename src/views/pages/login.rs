@@ -3,7 +3,7 @@ use maud::{Markup, html};
 
 pub fn render() -> Markup {
     base(
-        "Home",
+        "Login",
         html! {
             div class="window active" style="position: absolute; top: 20px; left: 20px; width: calc(50% - 20px); height: calc(100% - 40px); display: flex; flex-direction: column;" {
                 div class="title-bar" {

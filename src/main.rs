@@ -42,7 +42,8 @@ fn main() {
             }
         } else {
             // let body = pages::login::render().into_string();
-            let body = pages::text_display::render("This is some random text!").into_string();
+            // let body = pages::text_display::render("This is some random text!").into_string();
+            let body = pages::sign_up::render().into_string();
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}",
                 body.len(),
