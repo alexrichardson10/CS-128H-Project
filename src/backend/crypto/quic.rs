@@ -44,6 +44,12 @@ pub struct QuicKeySchedule {
     // keys for encrypting the initial packets
     pub client_initial_keys: Option<KeySet>,
     pub server_initial_keys: Option<KeySet>,
+
+    pub client_handshake_secret: Option<Vec<u8>>,
+    pub server_handshake_secret: Option<Vec<u8>>,
+
+    pub client_handshake_keys: Option<KeySet>,
+    pub server_handshake_keys: Option<KeySet>,
 }
 
 impl QuicKeySchedule {
@@ -87,6 +93,19 @@ impl QuicKeySchedule {
 
         self.server_initial_keys = Some(KeySet::new(
             &self.server_initial_secret.as_ref().unwrap(),
+        ));
+    }
+
+    pub fn generate_handshake_secrets(&mut self, client_secret: &Vec<u8>, server_secret: &Vec<u8>) {
+        self.client_handshake_secret = Some(client_secret.clone());
+        self.server_handshake_secret = Some(server_secret.clone());
+
+        self.client_handshake_keys = Some(KeySet::new(
+            client_secret
+        ));
+
+        self.server_handshake_keys = Some(KeySet::new(
+            server_secret
         ));
     }
 }

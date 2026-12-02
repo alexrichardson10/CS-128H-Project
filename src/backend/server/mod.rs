@@ -70,18 +70,13 @@ impl Server {
 
         println!("Listening on {}", socket.local_addr().unwrap());
 
-        let mut counter: usize = 0;
-
         loop {
-            if counter == 2 { break; }
-
             // have to define a maximum size for the buffer
             let mut buf: [u8; 1500] = [0; 1500];
             let (amt, src) = socket.recv_from(&mut buf).unwrap();
 
-            println!("\n\n\n\n\n");
+            println!();
             println!(" ////////////////////////////// NEW PACKET //////////////////////////////");
-            println!("\n\n\n\n\n");
 
             println!("amt: {}, src: {}", amt, src);
             // println!("buf: {:?}", buf);
@@ -93,8 +88,15 @@ impl Server {
 
             match parsed_packet {
                 Packet::Initial(initial) => {
+                    println!("Initial");
                     println!("Packet Number: {:?}", initial.reconstructed_packet_number);
-                    println!("Frames: {:?}", initial.frames);
+                    //println!("Frames: {:?}", initial.frames);
+                }
+
+                Packet::Handshake(handshake) => {
+                    println!("Handshake");
+                    println!("Packet Number: {:?}", handshake.reconstructed_packet_number);
+                    //println!("Frames: {:?}", handshake.frames);
                 }
             }
 
@@ -105,13 +107,6 @@ impl Server {
             }
 
             // println!("parsed_packet: {:?}", parsed_packet);
-
-            counter += 1;
         }
-
-        for connection in &mut self.connections {
-            println!("Connection: {:?}", connection.dc_ids);
-        }
-
     }
 }

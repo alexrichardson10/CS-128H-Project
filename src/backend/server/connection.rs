@@ -1,13 +1,13 @@
 use std::collections::HashSet;
-use std::future::pending;
 use crate::backend::crypto::diffie_hellman::Keys;
 use crate::backend::crypto::quic::QuicKeySchedule;
 use crate::backend::crypto::tls::TlsKeySchedule;
 use crate::backend::quic::packets::frames::crypto::{Crypto, CryptoData};
 use crate::backend::quic::packets::frames::Frame;
+use crate::backend::quic::packets::handshake::HandshakePacket;
 use crate::backend::quic::packets::initial::InitialPacket;
 use crate::backend::quic::packets::Packet;
-use crate::backend::quic::packets::Packet::Initial;
+use crate::backend::quic::packets::Packet::{Initial, Handshake};
 use crate::backend::quic::packets::utils::ParseError;
 
 #[derive(Default)]
@@ -46,7 +46,10 @@ pub struct Connection {
 
 impl Connection {
     pub fn new() -> Connection {
-        Connection::default()
+        let mut result: Connection = Connection::default();
+        result.tls_key_schedule = TlsKeySchedule::new();
+
+        result
     }
 
     /// Parses a packet sent from a client, updates the connection's state accordingly, 
@@ -72,6 +75,20 @@ impl Connection {
                 return Ok(None);
             }
 
+            // Handshake packet branch
+            if packet[0] & 48 == 32 {
+                let parsed_packet: HandshakePacket = HandshakePacket::from(self, packet);
+                let mut frames: Vec<Frame> = parsed_packet.frames.clone();
+                println!("HANDSHAKE PACKET PARSED");
+                println!("FRAMES: {:?}", frames);
+                self.packet_history.push(Handshake(parsed_packet));
+                Frame::eval(self, &mut frames);
+
+                // something state here to send response;
+
+                return Ok(None);
+            }
+
             todo!()
         }
 
@@ -91,6 +108,7 @@ impl Connection {
         }
         
         if self.current_state == 1 {
+            self.current_state = 2;
             return Some(InitialPacket::make_response_to(self).serialize());    
         }
         

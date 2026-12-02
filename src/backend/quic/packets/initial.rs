@@ -1,5 +1,6 @@
 use crate::backend::crypto::{aead_aes_128_gcm, aes_128_ecb};
 use crate::backend::crypto::quic::{KeySet, QuicKeySchedule};
+use crate::backend::quic::packets::frames::ack::Ack;
 use crate::backend::quic::packets::frames::crypto::{Crypto, HandshakeType};
 use crate::backend::quic::packets::frames::Frame;
 use crate::backend::quic::packets::frames::padding::Padding;
@@ -202,6 +203,7 @@ impl InitialPacket {
         // THIS IS PROBABLY BAD. SHOULD BE A SMARTER WAY FOR THIS!!!!
         let other: InitialPacket = match connection.packet_history[0].clone() {
             Packet::Initial(i) => i,
+            _ => panic!("Handshake packet parsed first, something went wrong")
         };
 
         let first_byte = 128 + 64 + 2 + 1;
@@ -222,16 +224,22 @@ impl InitialPacket {
 
         let length_bytes_read: u64 = 4;
 
-        let packet_number: Vec<u8> = if connection.packet_numbers.highest_sent.is_some() {
-            add_one(u64_to_vec(connection.packet_numbers.highest_sent.unwrap()))
+        connection.packet_numbers.highest_sent = Some(
+            if connection.packet_numbers.highest_sent.is_some() {
+            connection.packet_numbers.highest_sent.unwrap() + 1
         } else {
-            Vec::from([0, 0, 0, 0])
-        };
+            0
+        });
+        let packet_number: Vec<u8> = u64_to_vec(connection.packet_numbers.highest_sent.unwrap())
+            [0..4].to_vec();
         let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
 
         let mut frames: Vec<Frame> = Vec::new();
         frames.push(Frame::Crypto(Crypto::new(connection, HandshakeType::ServerHello)));
-        frames.push(Frame::Padding(Padding::new(1200 - frames[0].serialize().len())));
+        frames.push(Frame::Ack(Ack::new(connection)));
+        frames.push(Frame::Padding(Padding::new(
+            1200 - frames[0].serialize().len() - frames[1].serialize().len()
+        )));
 
         let mut packet_payload: Vec<u8> = Vec::new();
         for frame in &frames {

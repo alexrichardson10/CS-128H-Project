@@ -134,6 +134,7 @@ pub fn client_initial() {
         server.parse_packet(&packet1).unwrap();
     match parsed_packet {
         Packet::Initial(p) => packet1_parsed = p,
+        _ => unreachable!(),
     }
 
     /* let packet2_parsed: InitialPacket;

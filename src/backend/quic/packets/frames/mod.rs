@@ -1,12 +1,14 @@
 use crate::backend::quic::packets::frames::ack::Ack;
 use crate::backend::quic::packets::frames::crypto::Crypto;
 use crate::backend::quic::packets::frames::padding::Padding;
+use crate::backend::quic::packets::frames::ping::Ping;
 use crate::backend::server::connection::Connection;
 use crate::backend::utils::Serialize;
 
 pub mod crypto;
 pub mod padding;
 pub mod ack;
+pub mod ping;
 
 #[derive(Debug)]
 pub enum ParseError {
@@ -18,6 +20,7 @@ pub enum Frame {
     Crypto(Crypto),
     Padding(Padding),
     Ack(Ack),
+    Ping(Ping),
     Unimplemented
 }
 
@@ -34,6 +37,8 @@ impl Frame {
             result.push(
                 match data[position] {
                     0x00 => Frame::Padding(Padding::from(data, &mut position)),
+                    0x01 => Frame::Ping(Ping::from(data, &mut position)),
+                    0x02 => Frame::Ack(Ack::from(data, &mut position)),
                     0x06 => Frame::Crypto(Crypto::from(data, &mut position)),
 
                     _ => Frame::Unimplemented
@@ -52,7 +57,7 @@ impl Frame {
                 Frame::Crypto(c) => {
                     connection.pending_crypto_stream.push(c.clone());
                     cryptos_found = true;
-                }, 
+                },
                 // choosing to ignore the contents of these frames, much easier 
                 Frame::Padding(p) => {
                     continue
@@ -60,6 +65,9 @@ impl Frame {
                 Frame::Ack(a) => {
                     continue
                 },
+                Frame::Ping(p) => {
+                    continue // todo!() this is bad, need to do things
+                }
                 Frame::Unimplemented => {
                     continue
                 },
@@ -80,6 +88,7 @@ impl Serialize for Frame {
             Frame::Crypto(c) => c.serialize(),
             Frame::Ack(a) => a.serialize(),
             Frame::Padding(p) => p.serialize(),
+            Frame::Ping(p) => p.serialize(),
             Frame::Unimplemented => unreachable!()
         }
     }

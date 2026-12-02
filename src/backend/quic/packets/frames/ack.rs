@@ -1,17 +1,6 @@
-use crate::backend::quic::packets::utils::{encode_variable_length_integer};
-use crate::backend::server::connection::{Connection, PacketNumbers};
+use crate::backend::quic::packets::utils::{decode_variable_length_integer, encode_variable_length_integer};
+use crate::backend::server::connection::{Connection};
 use crate::backend::utils::Serialize;
-/*
-ACK Frame {
-  Type (i) = 0x02..0x03,
-  Largest Acknowledged (i),
-  ACK Delay (i),
-  ACK Range Count (i),
-  First ACK Range (i),
-  ACK Range (..) ...,
-  [ECN Counts (..)],
-}
- */
 
 #[derive(Debug, Clone)]
 pub struct Ack {
@@ -28,6 +17,60 @@ pub struct Ack {
 }
 
 impl Ack {
+    pub fn from(data: &Vec<u8>, position: &mut usize) -> Ack {
+        let ack_type: u8 = data[*position];
+        *position += 1;
+
+        if ack_type != 0x02 {
+            panic!();
+        }
+
+        let (largest_acknowledged_bytes_read, largest_acknowledged) =
+            decode_variable_length_integer(&data[*position..].to_vec()).unwrap();
+        *position += largest_acknowledged_bytes_read as usize;
+
+        let (ack_delay_bytes_read, ack_delay) =
+            decode_variable_length_integer(&data[*position..].to_vec()).unwrap();
+        *position += ack_delay_bytes_read as usize;
+
+        let (ack_range_count_bytes_read, ack_range_count) =
+            decode_variable_length_integer(&data[*position..].to_vec()).unwrap();
+        *position += ack_range_count_bytes_read as usize;
+
+        let (first_ack_range_bytes_read, first_ack_range) =
+            decode_variable_length_integer(&data[*position..].to_vec()).unwrap();
+        *position += first_ack_range_bytes_read as usize;
+
+        let mut ack_ranges: Vec<(u64, u64)> = Vec::new();
+        for _ in 0..ack_range_count {
+            let (a_bytes_read, a) =
+                decode_variable_length_integer(&data[*position..].to_vec()).unwrap();
+            *position += a_bytes_read as usize;
+
+            let (b_bytes_read, b) =
+                decode_variable_length_integer(&data[*position..].to_vec()).unwrap();
+            *position += b_bytes_read as usize;
+
+            ack_ranges.push((a, b));
+        }
+
+        let ect0_count: Option<u64> = None;
+        let ect1_count: Option<u64> = None;
+        let ecn_ce_count: Option<u64> = None;
+
+        Ack {
+            ack_type,
+            largest_acknowledged,
+            ack_delay,
+            ack_range_count,
+            first_ack_range,
+            ack_ranges,
+            ect0_count,
+            ect1_count,
+            ecn_ce_count
+        }
+    }
+
     pub fn new(connection: &Connection) -> Ack {
         let mut ack_range_count: u64 = 0;
         let mut ack_ranges: Vec<(u64, u64)> = Vec::new();
