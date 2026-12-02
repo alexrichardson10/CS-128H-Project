@@ -201,7 +201,7 @@ impl Row {
         out += pk.to_string().as_str();
         for col in &self.datacols {
             out.push(',');
-            out += col.into().as_str();
+            out += &col.into().chars().filter(|c| *c != ',' && *c != '\n').collect::<String>(); // catch all for commas and \n to prevent data corruption
         }
         out.push('\n');
         out
