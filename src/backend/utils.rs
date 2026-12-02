@@ -1,3 +1,5 @@
+use std::str::{Utf8Error};
+
 /// Converts a hexadecimal string into a vector, given its length in bytes
 pub fn string_to_vec(text: &str, len: usize) -> Vec<u8> {
     let mut vec: Vec<u8> = hex::decode(text).unwrap();
@@ -44,7 +46,9 @@ pub fn parse_long_string_into_evenly_spaced_lines() {
 
 #[derive(Debug)]
 pub enum ParseError {
-    TooLarge
+    TooLarge,
+    MalformedRequest,
+    Utf8Error(Utf8Error)
 }
 
 /// This controls the Serialization for most of the things in the project, meaning I 
@@ -108,4 +112,43 @@ pub fn push_sorted<T: PartialOrd>(arr: &mut Vec<T>, value: T) {
     }
     
     arr.push(value);
+}
+
+pub struct ParsedHttpObject {
+    path: String,
+    query: String,
+    // maybe add later // protocol: String,
+    host: String,
+    useragent: String,
+    accept: String,
+}
+
+pub fn parse(request: &Vec<u8>) -> Result<ParsedHttpObject, ParseError> {
+    let s: &str = std::str::from_utf8(request)?;
+    if s.find("GET ") != Some(0) { return Err(ParseError::MalformedRequest); }
+    let path: usize = 4;
+    let query: usize = index(s.find("?query="))?;
+    let protocol: usize = index(s.find(" HTTP/3"))?;
+    let host: usize = index(s.find("\r\nHost: "))?;
+    let useragent: usize = index(s.find("\r\nUser-Agent: "))?;
+    let accept: usize = index(s.find("\r\nAccept: "))?;
+    let pathstr: String = s[path..query].into();
+    let querystr: String = s[query+7..protocol].into();
+    let hoststr: String = s[host+8..useragent].into();
+    let useragentstr: String = s[useragent+14..accept].into();
+    let acceptstr: String = s[accept+10..].into();
+    Ok(ParsedHttpObject{path: pathstr, query: querystr, host: hoststr, useragent: useragentstr, accept: acceptstr})
+}
+
+fn index(num: Option<usize>) -> Result<usize, ParseError> {
+    match num {
+        None => Err(ParseError::MalformedRequest),
+        Some(num) => Ok(num),
+    }
+}
+
+impl From<Utf8Error> for ParseError {
+    fn from(value: Utf8Error) -> Self {
+        ParseError::Utf8Error(value)
+    }
 }
