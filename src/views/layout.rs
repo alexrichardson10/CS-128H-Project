@@ -12,11 +12,11 @@ pub fn base(title: &str, content: Markup) -> Markup {
                     meta name="viewport" content="width=device-width, intitial-scale=1";
                 }
                 body style="background-image: url('/static/images/home.png'); background-size: cover; background-position: center; height: 100vh; margin: 0;" {
-                    // "navigation here"
-
                     main { (content) }
 
-                    // footer here
+                    a href="/login" style="position: fixed; left: 20px; bottom: 20px; z-index: 10;" {
+                        button type="button" { "Back to Login" }
+                    }
                 }
             }
         }
