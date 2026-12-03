@@ -1,11 +1,14 @@
 use cs_128h_project::views::pages;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use cs_128h_project::init;
 
 fn main() {
-    let listner = TcpListener::bind("127.0.0.1:8080").unwrap();
+    init();
 
-    for stream in listner.incoming() {
+    /*let listener = TcpListener::bind("127.0.0.1:8080").unwrap();
+
+    for stream in listener.incoming() {
         let mut stream = stream.unwrap();
 
         let mut buf = [0; 4096];
@@ -51,5 +54,5 @@ fn main() {
             );
             stream.write_all(response.as_bytes()).unwrap();
         }
-    }
+    } */
 }
