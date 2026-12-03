@@ -3,3 +3,8 @@ Cargo.lock
 # Added by cargo
 
 /target
+
+# Database
+
+/data/maindb/user
+/data/testdb/user
