@@ -1,4 +1,5 @@
 use cs_128h_project::database::{tables::User, *};
+use rand;
 
 #[test]
 fn add_one_hundred_rows_then_delete_all() {
@@ -6,7 +7,7 @@ fn add_one_hundred_rows_then_delete_all() {
     let db = new_database(String::from("testdb")).unwrap();
     let mut usertable = db.read_table::<User>(&tablename).unwrap();
     for i in 0..100 as u8 {
-        usertable.add(User { username: format!("user{}", &i), pswdhash: "randomcraphere".into() });
+        usertable.add(User { username: format!("user{}", &i), pswdhash: random_hash() });
     }
     db.write_table(&tablename, usertable).unwrap();
     let mut usertable = db.read_table::<User>(&tablename).unwrap();
@@ -18,4 +19,12 @@ fn add_one_hundred_rows_then_delete_all() {
     db.write_table(&tablename, usertable).unwrap();
     assert!(db.read_table::<User>(&tablename).unwrap().rows().iter().count() == 0);
     db.compact(&tablename);
+}
+
+fn random_hash() -> String {
+    rand::random_iter::<char>().take(16).collect()
+}
+
+fn random_user() -> String {
+    "user".to_string() + &rand::random_iter::<char>().take(12).collect::<String>()
 }
