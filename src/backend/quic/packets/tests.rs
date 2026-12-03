@@ -1,13 +1,13 @@
 //! Tests the implementations of packet parsing functions, along with utilities
 //! that are used in their implementations.
 
-use crate::backend::quic::packets::frames::ack::Ack;
-use crate::backend::quic::packets::initial::InitialPacket;
+use crate::backend::quic::frames::ack::Ack;
 use crate::backend::quic::packets::Packet;
-use crate::backend::quic::packets::utils::decode_variable_length_integer;
-use crate::backend::server::connection::Connection;
+use crate::backend::quic::packets::initial::InitialPacket;
+use crate::backend::quic::utils::decode_variable_length_integer;
 use crate::backend::server::Server;
-use crate::backend::utils::{string_to_vec, Serialize};
+use crate::backend::server::connection::Connection;
+use crate::backend::utils::{Serialize, string_to_vec};
 
 #[test]
 /// Parses variable_length_integers from packet headers using the test vectors at

@@ -1,21 +1,23 @@
-use std::collections::HashSet;
 use crate::backend::crypto::diffie_hellman::Keys;
 use crate::backend::crypto::quic::QuicKeySchedule;
 use crate::backend::crypto::tls::TlsKeySchedule;
-use crate::backend::quic::packets::frames::crypto::{Crypto, CryptoData};
-use crate::backend::quic::packets::frames::Frame;
+use crate::backend::quic::frames::Frame;
+use crate::backend::quic::frames::crypto::Crypto;
+use crate::backend::quic::packets::Packet;
+use crate::backend::quic::packets::Packet::{Handshake, Initial};
 use crate::backend::quic::packets::handshake::HandshakePacket;
 use crate::backend::quic::packets::initial::InitialPacket;
-use crate::backend::quic::packets::Packet;
-use crate::backend::quic::packets::Packet::{Initial, Handshake};
-use crate::backend::quic::packets::utils::ParseError;
+use crate::backend::quic::utils::ParseError;
+use std::collections::HashSet;
+use num_traits::zero;
+use crate::backend::utils::Serialize;
 
 #[derive(Default)]
 pub struct PacketNumbers {
     pub highest_received: Option<u64>,
     pub highest_sent: Option<u64>,
     pub packets_received: Vec<u64>,
-    pub number_to_be_acknowledged: u64,
+    // pub number_to_be_acknowledged: u64,
 }
 
 #[derive(Default)]
@@ -31,7 +33,8 @@ pub struct Connection {
 
     pub dc_ids: HashSet<Vec<u8>>,
 
-    pub packet_numbers: PacketNumbers,
+    pub initial_packet_numbers: PacketNumbers,
+    pub handshake_packet_numbers: PacketNumbers,
 
     pub transcript: Vec<u8>,
 
@@ -42,74 +45,131 @@ pub struct Connection {
     pub packet_history: Vec<Packet>,
     
     pub current_state: u8, // a flag to determine what to send next
+
+    pub crypto_offset: usize
 }
 
 impl Connection {
     pub fn new() -> Connection {
         let mut result: Connection = Connection::default();
         result.tls_key_schedule = TlsKeySchedule::new();
+        result.crypto_offset = 0;
 
         result
     }
 
     /// Parses a packet sent from a client, updates the connection's state accordingly, 
     /// may or may not return a packet to send to client 
-    pub fn parse_packet(&mut self, packet: &Vec<u8>) -> Result<Option<Vec<u8>>, ParseError> {
+    pub fn parse_packet(&mut self, packet: &Vec<u8>) -> Result<Option<Vec<Vec<u8>>>, ParseError> {
         if packet.is_empty() {
             return Err(ParseError::Empty);
         }
 
-        // Long header branch
-        if packet[0] & 128 == 128 {
-            // Initial packet branch
-            if packet[0] & 48 == 0 {
-                let parsed_packet: InitialPacket = InitialPacket::from(self, packet);
-                let mut frames: Vec<Frame> = parsed_packet.frames.clone();
-                self.packet_history.push(Initial(parsed_packet));
-                Frame::eval(self, &mut frames);
-                
-                if self.current_state == 1 {
-                    return Ok(Some(self.make_response().unwrap()));
+        let mut responses: Vec<Vec<u8>> = Vec::new();
+        let mut position: usize = 0;
+
+        'outer_parse: while position < packet.len() {
+            if packet[position] & 128 == 128 {
+                if packet[position] & 48 == 0 {
+                    let parsed_packet: InitialPacket = InitialPacket::from(
+                        self,
+                        packet,
+                        &mut position
+                    );
+
+                    let mut frames: Vec<Frame> = parsed_packet.frames.clone();
+                    self.packet_history.push(Initial(parsed_packet));
+                    Frame::eval(self, &mut frames);
+
+                    let response: Option<Vec<Vec<u8>>> = self.make_response();
+
+                    if response.is_some() {
+                        for message in response.unwrap() {
+                            responses.push(message);
+                        }
+                    }
+
+                    continue 'outer_parse;
                 }
 
-                return Ok(None);
+                else if packet[position] & 48 == 32 {
+                    let parsed_packet: HandshakePacket = HandshakePacket::from(
+                        self,
+                        packet,
+                        &mut position
+                    );
+
+                    let mut frames: Vec<Frame> = parsed_packet.frames.clone();
+
+                    println!("Handshake Packet Frames: {:?}", frames);
+
+                    self.packet_history.push(Handshake(parsed_packet));
+                    Frame::eval(self, &mut frames);
+
+                    let response: Option<Vec<Vec<u8>>> = self.make_response();
+
+                    if response.is_some() {
+                        for message in response.unwrap() {
+                            responses.push(message);
+                        }
+                    }
+
+                    continue 'outer_parse;
+                }
             }
 
-            // Handshake packet branch
-            if packet[0] & 48 == 32 {
-                let parsed_packet: HandshakePacket = HandshakePacket::from(self, packet);
-                let mut frames: Vec<Frame> = parsed_packet.frames.clone();
-                println!("HANDSHAKE PACKET PARSED");
-                println!("FRAMES: {:?}", frames);
-                self.packet_history.push(Handshake(parsed_packet));
-                Frame::eval(self, &mut frames);
+            // short header
+            else {
+                if packet[position] == 0 {
+                    // maybe it's a padding byte?
+                    break 'outer_parse;
+                }
 
-                // something state here to send response;
-
-                return Ok(None);
+                todo!();
             }
-
-            todo!()
         }
 
-        // Short header branch
-        else {
-            todo!()
+        if responses.len() == 0 {
+            return Ok(None);
         }
+
+        Ok(Some(responses))
     }
 
     pub fn eval_frames(&mut self, frames: &mut Vec<Frame>) {
         Frame::eval(self, frames);
     }
     
-    pub fn make_response(&mut self) -> Option<Vec<u8>> {
+    pub fn make_response(&mut self) -> Option<Vec<Vec<u8>>> {
         if self.current_state == 0 {
             return None;
         }
         
         if self.current_state == 1 {
+            let mut responses: Vec<Vec<u8>> = Vec::new();
+
             self.current_state = 2;
-            return Some(InitialPacket::make_response_to(self).serialize());    
+            responses.push(InitialPacket::make_response_to(self).serialize());
+
+            self.current_state = 3;
+            self.crypto_offset = 0;
+
+            let shared_key: &Vec<u8> = self.keys.shared_secret.as_ref().unwrap();
+            self.tls_key_schedule.derive_handshake_secret(
+                shared_key,
+            );
+            self.tls_key_schedule.derive_handshake_traffic_secret(&self.transcript);
+
+            let tls_key_schedule: &TlsKeySchedule = &self.tls_key_schedule;
+
+            self.quic_key_schedule.generate_handshake_secrets(
+                &tls_key_schedule.client_handshake_traffic_secret.as_ref().unwrap(),
+                &tls_key_schedule.server_handshake_traffic_secret.as_ref().unwrap(),
+            );
+
+            responses.push(HandshakePacket::new(self).serialize());
+
+            return Some(responses);
         }
         
         None

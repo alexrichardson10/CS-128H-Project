@@ -1,7 +1,7 @@
-use std::net::UdpSocket;
 use crate::backend::quic::packets::Packet;
-use crate::backend::quic::packets::utils::{extract_dc_id, ParseError};
+use crate::backend::quic::utils::{ParseError, extract_dc_id};
 use crate::backend::server::connection::Connection;
+use std::net::UdpSocket;
 
 pub mod connection;
 
@@ -25,7 +25,7 @@ impl Server {
     }
 
     pub fn parse_packet(&mut self, packet: &Vec<u8>)
-        -> Result<(Packet, Option<Vec<u8>>), PacketParseError> {
+        -> Result<(Packet, Option<Vec<Vec<u8>>>), PacketParseError> {
         let dc_id: Result<Vec<u8>, ParseError> = extract_dc_id(&packet);
         if dc_id.is_err() {
             return Err(PacketParseError::BadDcId);
@@ -42,12 +42,13 @@ impl Server {
             connection = self.connections.last_mut().unwrap();
         }
 
-        let response: Result<Option<Vec<u8>>, ParseError> = connection.parse_packet(&packet);
+        let responses: Result<Option<Vec<Vec<u8>>>, ParseError> =
+            connection.parse_packet(&packet);
 
-        if response.is_ok() {
+        if responses.is_ok() {
             return Ok((
                 connection.packet_history[connection.packet_history.len() - 1].clone(),
-                response.unwrap()
+                responses.unwrap()
             ));
         }
 
@@ -101,9 +102,14 @@ impl Server {
             }
 
             if response.is_some() {
-                println!("Response: {:?}", response.clone().unwrap());
-                let bytes_sent = socket.send_to(&*response.unwrap(), src);
-                println!("bytes_sent: {}", bytes_sent.unwrap());
+                // println!("Response: {:?}", response.clone().unwrap());
+
+                let responses: Vec<Vec<u8>> = response.unwrap();
+
+                for response in responses {
+                    let bytes_sent = socket.send_to(&response, src);
+                    println!("bytes_sent: {}", bytes_sent.unwrap());
+                }
             }
 
             // println!("parsed_packet: {:?}", parsed_packet);

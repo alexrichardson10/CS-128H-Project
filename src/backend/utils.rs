@@ -1,6 +1,8 @@
 use std::str::{Utf8Error};
 
-/// Converts a hexadecimal string into a vector, given its length in bytes
+/// Converts a hexadecimal string into a vector, given its length in bytes.
+/// Only used in test cases so only compiles under test.
+#[cfg(test)]
 pub fn string_to_vec(text: &str, len: usize) -> Vec<u8> {
     let mut vec: Vec<u8> = hex::decode(text).unwrap();
 
@@ -75,8 +77,8 @@ pub fn vec_to_u64(value: &Vec<u8>) -> Result<u64, ParseError> {
 pub fn u64_to_vec(mut value: u64) -> Vec<u8> {
     let mut result: Vec<u8> = Vec::new();
 
-    for i in 0..8 {
-        result.insert(0, (value % 255) as u8);
+    for _ in 0..8 {
+        result.insert(0, (value % 256) as u8);
         value >>= 8;
     }
 

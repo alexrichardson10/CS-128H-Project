@@ -1,13 +1,15 @@
-use crate::backend::crypto::{aead_aes_128_gcm, aes_128_ecb};
 use crate::backend::crypto::quic::{KeySet, QuicKeySchedule};
-use crate::backend::quic::packets::frames::ack::Ack;
-use crate::backend::quic::packets::frames::crypto::{Crypto, HandshakeType};
-use crate::backend::quic::packets::frames::Frame;
-use crate::backend::quic::packets::frames::padding::Padding;
+use crate::backend::crypto::{aead_aes_128_gcm, aes_128_ecb};
+use crate::backend::quic::frames::Frame;
+use crate::backend::quic::frames::ack::Ack;
+use crate::backend::quic::frames::crypto::{Crypto, HandshakeType};
+use crate::backend::quic::frames::padding::Padding;
 use crate::backend::quic::packets::Packet;
-use crate::backend::quic::packets::utils::{decode_variable_length_integer, encode_variable_length_integer, encode_variable_length_integer_from_vec, reconstruct_packet_number};
+use crate::backend::quic::utils::{
+    decode_variable_length_integer, encode_variable_length_integer, reconstruct_packet_number,
+};
 use crate::backend::server::connection::Connection;
-use crate::backend::utils::{add_one, push_sorted, u64_to_vec, vec_to_u64, Serialize};
+use crate::backend::utils::{Serialize, push_sorted, u64_to_vec, vec_to_u64};
 
 /// The token and length are both stored as variable length integers, so
 /// their actual lengths aren't necessarily 8 bytes.
@@ -16,11 +18,11 @@ pub struct InitialPacket {
     protected_first_byte: u8,
     first_byte: u8, // should be 110000XX once protection is removed
 
-    version: [u8; 4],
-    dc_id_len: u8,
+    pub(crate) version: [u8; 4],
+    pub(crate) dc_id_len: u8,
     pub dc_id: Vec<u8>, // this is actually material for key generation
-    sc_id_len: u8,
-    sc_id: Vec<u8>,
+    pub(crate) sc_id_len: u8,
+    pub(crate) sc_id: Vec<u8>,
 
     token_len_bytes_read: u64,
     token_len: u64, // this should probably be 0x00
@@ -45,42 +47,46 @@ pub struct InitialPacket {
 
 impl InitialPacket {
     // todo!() bounds checking, this panics if too short
-    pub fn from(connection: &mut Connection, packet: &Vec<u8>) -> InitialPacket {
-        let mut location: usize = 0;
+    pub fn from(
+        connection: &mut Connection, 
+        packet: &Vec<u8>, 
+        location: &mut usize
+    ) -> InitialPacket {
+        let packet_start: usize = *location;
 
         // in order to read the full packet contents the header protection
         // needs to be removed first. we need to sample the first four bytes
         // after the start of the packet number field for this.
 
-        location += 1; // this bypasses the first byte, which is currently protected
+        *location += 1; // this bypasses the first byte, which is currently protected
 
-        let version: [u8; 4] = packet[location..(location + 4)].try_into().unwrap();
-        location += 4;
+        let version: [u8; 4] = packet[*location..(*location + 4)].try_into().unwrap();
+        *location += 4;
 
-        let dc_id_len: u8 = packet[location];
-        location += 1;
-        let dc_id: Vec<u8> = packet[location..(location + dc_id_len as usize)].to_vec();
-        location += dc_id_len as usize;
+        let dc_id_len: u8 = packet[*location];
+        *location += 1;
+        let dc_id: Vec<u8> = packet[*location..(*location + dc_id_len as usize)].to_vec();
+        *location += dc_id_len as usize;
 
-        let sc_id_len: u8 = packet[location];
-        location += 1;
-        let sc_id: Vec<u8> = packet[location..(location + sc_id_len as usize)].to_vec();
-        location += sc_id_len as usize;
+        let sc_id_len: u8 = packet[*location];
+        *location += 1;
+        let sc_id: Vec<u8> = packet[*location..(*location + sc_id_len as usize)].to_vec();
+        *location += sc_id_len as usize;
 
         // I'm fairly certain this should always be zero but will load it anyway
         let (token_len_bytes_read, token_len) =
-            decode_variable_length_integer(&packet[location..].to_vec()).unwrap();
-        location += token_len_bytes_read as usize;
-        let token: Vec<u8> = packet[location..(location + token_len as usize)].to_vec();
-        location += token_len as usize;
+            decode_variable_length_integer(&packet[*location..].to_vec()).unwrap();
+        *location += token_len_bytes_read as usize;
+        let token: Vec<u8> = packet[*location..(*location + token_len as usize)].to_vec();
+        *location += token_len as usize;
 
         let (length_bytes_read, length) =
-            decode_variable_length_integer(&packet[location..].to_vec()).unwrap();
-        location += length_bytes_read as usize;
-        let end: usize = location + length as usize;
+            decode_variable_length_integer(&packet[*location..].to_vec()).unwrap();
+        *location += length_bytes_read as usize;
+        let end: usize = *location + length as usize;
 
-        // location's start is now the beginning of the packet_number field
-        let sample: [u8; 16] = packet[(location + 4)..(location + 20)].try_into().unwrap();
+        // *location's start is now the beginning of the packet_number field
+        let sample: [u8; 16] = packet[(*location + 4)..(*location + 20)].try_into().unwrap();
 
         // fun crypto stuff :(
         let key_schedule: QuicKeySchedule = QuicKeySchedule::from(&dc_id);
@@ -89,32 +95,27 @@ impl InitialPacket {
             client_initial_keys.hp.try_into().unwrap(),
             sample)[0..5].try_into().unwrap();
 
-        let first_byte: u8 = packet[0] ^ (mask[0] & 0x0f);
+        let first_byte: u8 = packet[packet_start] ^ (mask[0] & 0x0f);
 
         let packet_number_length: u8 = (first_byte & 0x03) + 1;
         let protected_packet_number: Vec<u8> =
-            packet[location..(location + packet_number_length as usize)].try_into().unwrap();
+            packet[*location..(*location + packet_number_length as usize)].try_into().unwrap();
         let mut packet_number: Vec<u8> = protected_packet_number.clone();
         for i in 0..packet_number.len() {
             packet_number[i] ^= mask[i + 1];
         }
-        location += packet_number_length as usize;
+        *location += packet_number_length as usize;
 
         let mut associated_data: Vec<u8> =
-            packet[0..(location - packet_number_length as usize)].to_vec();
+            packet[packet_start..(*location - packet_number_length as usize)].to_vec();
         associated_data.extend(&packet_number);
         associated_data[0] = first_byte;
 
-        /* let mut associated_data: Vec<u8> = packet[0..location].to_vec();
-        associated_data[0] = first_byte;
-        for i in 0..packet_number_length {
-            associated_data[length as usize - packet_number_length as usize + i as usize] =
-                packet_number[i as usize];
-        } */
-
         //let packet_payload: Vec<u8> = Vec::new();
-        let encrypted_packet_payload: Vec<u8> = packet[location..(end - 16)].to_vec();
+        let encrypted_packet_payload: Vec<u8> = packet[*location..(end - 16)].to_vec();
         let authentication_tag: [u8; 16] = packet[(end - 16)..end].try_into().unwrap();
+
+        *location = end;
 
         // this function doesn't work yet
         let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
@@ -133,16 +134,18 @@ impl InitialPacket {
         let protected_first_byte = packet[0];
 
         // Updates the connection's state
-        connection.quic_key_schedule = key_schedule;
+        if connection.quic_key_schedule.server_handshake_keys.is_none() {
+            connection.quic_key_schedule = key_schedule;
+        }
         connection.dc_ids.insert(dc_id.clone());
-        if connection.packet_numbers.highest_received.is_none() ||
-            connection.packet_numbers.highest_received.clone().unwrap() <
+        if connection.initial_packet_numbers.highest_received.is_none() ||
+            connection.initial_packet_numbers.highest_received.clone().unwrap() <
                 vec_to_u64(&packet_number).unwrap() {
-            connection.packet_numbers.highest_received = Some(vec_to_u64(&packet_number).unwrap());
+            connection.initial_packet_numbers.highest_received = Some(vec_to_u64(&packet_number).unwrap());
         }
 
         push_sorted(
-            &mut connection.packet_numbers.packets_received,
+            &mut connection.initial_packet_numbers.packets_received,
             vec_to_u64(&packet_number).unwrap()
         );
 
@@ -224,14 +227,14 @@ impl InitialPacket {
 
         let length_bytes_read: u64 = 4;
 
-        connection.packet_numbers.highest_sent = Some(
-            if connection.packet_numbers.highest_sent.is_some() {
-            connection.packet_numbers.highest_sent.unwrap() + 1
+        connection.initial_packet_numbers.highest_sent = Some(
+            if connection.initial_packet_numbers.highest_sent.is_some() {
+            connection.initial_packet_numbers.highest_sent.unwrap() + 1
         } else {
             0
         });
-        let packet_number: Vec<u8> = u64_to_vec(connection.packet_numbers.highest_sent.unwrap())
-            [0..4].to_vec();
+        let packet_number: Vec<u8> = u64_to_vec(
+            connection.initial_packet_numbers.highest_sent.unwrap())[0..4].to_vec();
         let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
 
         let mut frames: Vec<Frame> = Vec::new();

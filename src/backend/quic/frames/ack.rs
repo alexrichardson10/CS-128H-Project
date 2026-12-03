@@ -1,5 +1,5 @@
-use crate::backend::quic::packets::utils::{decode_variable_length_integer, encode_variable_length_integer};
-use crate::backend::server::connection::{Connection};
+use crate::backend::quic::utils::{decode_variable_length_integer, encode_variable_length_integer};
+use crate::backend::server::connection::Connection;
 use crate::backend::utils::Serialize;
 
 #[derive(Debug, Clone)]
@@ -78,7 +78,7 @@ impl Ack {
         let mut run: u64 = 0;
         let mut gap: u64 = 0;
 
-        for num in connection.packet_numbers.packets_received.clone().iter().rev() {
+        for num in connection.initial_packet_numbers.packets_received.clone().iter().rev() {
             if run == 0 && gap == 0 {
                 run += 1;
                 prev_seen = *num;
@@ -108,7 +108,7 @@ impl Ack {
         let first_ack_range: u64 = run;
 
         let ack_type: u8 = 0x02;
-        let largest_acknowledged: u64 = connection.packet_numbers.highest_received.clone().unwrap();
+        let largest_acknowledged: u64 = connection.initial_packet_numbers.highest_received.clone().unwrap();
         let ack_delay: u64 = 0;
 
         let ect0_count: Option<u64> = None;
@@ -153,6 +153,20 @@ impl Serialize for Ack {
             );
             result.extend(
                 encode_variable_length_integer(8, *run).unwrap()
+            );
+        }
+
+        if self.ack_type == 0x03 {
+            result.extend(
+                encode_variable_length_integer(8, self.ect0_count.unwrap()).unwrap()
+            );
+
+            result.extend(
+                encode_variable_length_integer(8, self.ect1_count.unwrap()).unwrap()
+            );
+
+            result.extend(
+                encode_variable_length_integer(8, self.ecn_ce_count.unwrap()).unwrap()
             );
         }
 

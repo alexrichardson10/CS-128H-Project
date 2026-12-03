@@ -30,7 +30,7 @@ pub fn decode_variable_length_integer(bytes: &Vec<u8>) -> Result<(u64, u64), Par
     Ok((extracted, result))
 }
 
-pub fn encode_variable_length_integer_from_vec(mut value: Vec<u8>) -> Result<Vec<u8>, ParseError> {
+/* pub fn encode_variable_length_integer_from_vec(mut value: Vec<u8>) -> Result<Vec<u8>, ParseError> {
     if value.len() == 0 {
         return Ok(Vec::new());
     }
@@ -44,7 +44,7 @@ pub fn encode_variable_length_integer_from_vec(mut value: Vec<u8>) -> Result<Vec
     } << 6;
 
     Ok(value)
-}
+} */
 
 pub fn encode_variable_length_integer(length: usize, value: u64) -> Result<Vec<u8>, ParseError> {
     let mut value_vec = value.to_be_bytes().to_vec();

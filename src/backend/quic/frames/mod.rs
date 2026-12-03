@@ -1,7 +1,7 @@
-use crate::backend::quic::packets::frames::ack::Ack;
-use crate::backend::quic::packets::frames::crypto::Crypto;
-use crate::backend::quic::packets::frames::padding::Padding;
-use crate::backend::quic::packets::frames::ping::Ping;
+use crate::backend::quic::frames::ack::Ack;
+use crate::backend::quic::frames::crypto::Crypto;
+use crate::backend::quic::frames::padding::Padding;
+use crate::backend::quic::frames::ping::Ping;
 use crate::backend::server::connection::Connection;
 use crate::backend::utils::Serialize;
 
@@ -15,13 +15,28 @@ pub enum ParseError {
     ProtocolViolation
 }
 
+#[derive(Clone, Debug)]
+pub struct Unimplemented {
+    value: u8,
+}
+
+impl Unimplemented {
+    pub fn from(data: &Vec<u8>, position: &mut usize) -> Unimplemented {
+        *position += 1;
+
+        Unimplemented {
+            value: data[*position - 1],
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Frame {
     Crypto(Crypto),
     Padding(Padding),
     Ack(Ack),
     Ping(Ping),
-    Unimplemented
+    Unimplemented(Unimplemented)
 }
 
 impl Frame {
@@ -41,7 +56,7 @@ impl Frame {
                     0x02 => Frame::Ack(Ack::from(data, &mut position)),
                     0x06 => Frame::Crypto(Crypto::from(data, &mut position)),
 
-                    _ => Frame::Unimplemented
+                    _ => Frame::Unimplemented(Unimplemented::from(data, &mut position))
                 }
             );
         }
@@ -59,16 +74,16 @@ impl Frame {
                     cryptos_found = true;
                 },
                 // choosing to ignore the contents of these frames, much easier 
-                Frame::Padding(p) => {
+                Frame::Padding(_) => {
                     continue
                 }
-                Frame::Ack(a) => {
+                Frame::Ack(_) => {
                     continue
                 },
-                Frame::Ping(p) => {
+                Frame::Ping(_) => {
                     continue // todo!() this is bad, need to do things
                 }
-                Frame::Unimplemented => {
+                Frame::Unimplemented(_) => {
                     continue
                 },
             }
@@ -89,7 +104,7 @@ impl Serialize for Frame {
             Frame::Ack(a) => a.serialize(),
             Frame::Padding(p) => p.serialize(),
             Frame::Ping(p) => p.serialize(),
-            Frame::Unimplemented => unreachable!()
+            Frame::Unimplemented(u) => unreachable!()
         }
     }
 }

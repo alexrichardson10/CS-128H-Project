@@ -5,17 +5,17 @@ use crate::backend::crypto::hkdf::{derive_secret, hkdf_extract};
 #[derive(Default)]
 pub struct TlsKeySchedule {
     early_secret: Option<Vec<u8>>,
-    binder_key: Option<Vec<u8>>,
-    client_early_traffic_secret: Option<Vec<u8>>,
-    early_exporter_master_secret: Option<Vec<u8>>,
+    //binder_key: Option<Vec<u8>>,
+    //client_early_traffic_secret: Option<Vec<u8>>,
+    //early_exporter_master_secret: Option<Vec<u8>>,
     handshake_secret: Option<Vec<u8>>,
     pub client_handshake_traffic_secret: Option<Vec<u8>>,
     pub server_handshake_traffic_secret: Option<Vec<u8>>,
     master_secret: Option<Vec<u8>>,
-    client_application_traffic_secret_0: Option<Vec<u8>>,
-    server_application_traffic_secret_0: Option<Vec<u8>>,
-    exporter_master_secret: Option<Vec<u8>>,
-    resumption_master_secret: Option<Vec<u8>>
+    //client_application_traffic_secret_0: Option<Vec<u8>>,
+    //server_application_traffic_secret_0: Option<Vec<u8>>,
+    //exporter_master_secret: Option<Vec<u8>>,
+    //resumption_master_secret: Option<Vec<u8>>
 }
 
 impl TlsKeySchedule {
