@@ -129,10 +129,10 @@ pub fn client_initial() {
     "a18b2faa745b6fe189cf772a9f84cbfc",
     )).unwrap(); */
 
-    let packet1_parsed: InitialPacket;
+    let packet1_parsed: &InitialPacket;
     let (parsed_packet, response) =
         server.parse_packet(&packet1).unwrap();
-    match parsed_packet {
+    match &parsed_packet[0] {
         Packet::Initial(p) => packet1_parsed = p,
         _ => unreachable!(),
     }

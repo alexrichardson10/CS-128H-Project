@@ -21,7 +21,7 @@ impl Serialize for CertificateVerify {
 
         let signature_len: u16 = self.signature.len() as u16;
         result.push((signature_len >> 8) as u8);
-        result.push((signature_len & 256) as u8);
+        result.push((signature_len & 0xff) as u8);
 
         result.extend(&self.signature);
 
@@ -51,15 +51,16 @@ impl CertificateVerify {
         let pem: String = fs::read_to_string(path).unwrap();
         let private_key: PrivateKey = PrivateKey::from_pkcs8_pem(&pem).unwrap();
 
-        let signing_key: SigningKey<Sha256> = SigningKey::<Sha256>::new(
+        let signing_key: SigningKey<Sha256> = SigningKey::<Sha256>::new_with_salt_len(
             private_key,
+            32
         );
 
         let signature: Vec<u8> = signing_key.sign_with_rng(
             &mut rand::rng(),
             &material_to_be_signed
         ).to_vec();
-
+        
         CertificateVerify {
             signature
         }

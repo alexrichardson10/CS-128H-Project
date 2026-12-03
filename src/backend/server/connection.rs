@@ -9,7 +9,6 @@ use crate::backend::quic::packets::handshake::HandshakePacket;
 use crate::backend::quic::packets::initial::InitialPacket;
 use crate::backend::quic::utils::ParseError;
 use std::collections::HashSet;
-use num_traits::zero;
 use crate::backend::utils::Serialize;
 
 #[derive(Default)]
@@ -60,11 +59,13 @@ impl Connection {
 
     /// Parses a packet sent from a client, updates the connection's state accordingly, 
     /// may or may not return a packet to send to client 
-    pub fn parse_packet(&mut self, packet: &Vec<u8>) -> Result<Option<Vec<Vec<u8>>>, ParseError> {
+    pub fn parse_packet(&mut self, packet: &Vec<u8>)
+        -> Result<(usize, Option<Vec<Vec<u8>>>), ParseError> {
         if packet.is_empty() {
             return Err(ParseError::Empty);
         }
 
+        let mut packets_parsed: usize = 0;
         let mut responses: Vec<Vec<u8>> = Vec::new();
         let mut position: usize = 0;
 
@@ -78,6 +79,9 @@ impl Connection {
                     );
 
                     let mut frames: Vec<Frame> = parsed_packet.frames.clone();
+
+                    println!("Initial Packet Frames: {:?}", frames);
+
                     self.packet_history.push(Initial(parsed_packet));
                     Frame::eval(self, &mut frames);
 
@@ -89,6 +93,7 @@ impl Connection {
                         }
                     }
 
+                    packets_parsed += 1;
                     continue 'outer_parse;
                 }
 
@@ -114,6 +119,7 @@ impl Connection {
                         }
                     }
 
+                    packets_parsed += 1;
                     continue 'outer_parse;
                 }
             }
@@ -130,15 +136,15 @@ impl Connection {
         }
 
         if responses.len() == 0 {
-            return Ok(None);
+            return Ok((packets_parsed, None));
         }
 
-        Ok(Some(responses))
+        Ok((packets_parsed, Some(responses)))
     }
 
-    pub fn eval_frames(&mut self, frames: &mut Vec<Frame>) {
+    /* pub fn eval_frames(&mut self, frames: &mut Vec<Frame>) {
         Frame::eval(self, frames);
-    }
+    } */
     
     pub fn make_response(&mut self) -> Option<Vec<Vec<u8>>> {
         if self.current_state == 0 {

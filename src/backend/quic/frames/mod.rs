@@ -20,6 +20,12 @@ pub struct Unimplemented {
     value: u8,
 }
 
+impl Serialize for Unimplemented {
+    fn serialize(&self) -> Vec<u8> {
+        Vec::from([self.value])
+    }
+}
+
 impl Unimplemented {
     pub fn from(data: &Vec<u8>, position: &mut usize) -> Unimplemented {
         *position += 1;
@@ -104,7 +110,7 @@ impl Serialize for Frame {
             Frame::Ack(a) => a.serialize(),
             Frame::Padding(p) => p.serialize(),
             Frame::Ping(p) => p.serialize(),
-            Frame::Unimplemented(u) => unreachable!()
+            Frame::Unimplemented(u) => u.serialize(),
         }
     }
 }

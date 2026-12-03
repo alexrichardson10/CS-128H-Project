@@ -7,9 +7,9 @@ pub struct ClientHello {
 
 impl ClientHello {
     pub fn from(
-        connection: &mut Connection, 
-        bytes: &Vec<u8>, 
-        position: &mut usize, 
+        connection: &mut Connection,
+        bytes: &Vec<u8>,
+        position: &mut usize,
         length: usize
     ) -> ClientHello {
         connection.transcript.extend(
@@ -99,7 +99,7 @@ impl ClientHello {
         if connection.current_state < 1 {
             connection.current_state = 1
         }
-        
+
         ClientHello {}
     }
 }

@@ -25,7 +25,7 @@ impl Server {
     }
 
     pub fn parse_packet(&mut self, packet: &Vec<u8>)
-        -> Result<(Packet, Option<Vec<Vec<u8>>>), PacketParseError> {
+        -> Result<(Vec<Packet>, Option<Vec<Vec<u8>>>), PacketParseError> {
         let dc_id: Result<Vec<u8>, ParseError> = extract_dc_id(&packet);
         if dc_id.is_err() {
             return Err(PacketParseError::BadDcId);
@@ -42,13 +42,16 @@ impl Server {
             connection = self.connections.last_mut().unwrap();
         }
 
-        let responses: Result<Option<Vec<Vec<u8>>>, ParseError> =
+        let result: Result<(usize, Option<Vec<Vec<u8>>>), ParseError> =
             connection.parse_packet(&packet);
 
-        if responses.is_ok() {
+        if result.is_ok() {
+            let (packets_parsed, responses) = result.unwrap();
+
             return Ok((
-                connection.packet_history[connection.packet_history.len() - 1].clone(),
-                responses.unwrap()
+                connection.packet_history[(connection.packet_history.len() - packets_parsed)..]
+                    .to_vec(),
+                responses
             ));
         }
 
@@ -85,19 +88,21 @@ impl Server {
 
             let packet: Vec<u8> = buf[0..amt].to_vec();
 
-            let (parsed_packet, response) = server.parse_packet(&packet).unwrap();
+            let (packets, response) = server.parse_packet(&packet).unwrap();
 
-            match parsed_packet {
-                Packet::Initial(initial) => {
-                    println!("Initial");
-                    println!("Packet Number: {:?}", initial.reconstructed_packet_number);
-                    //println!("Frames: {:?}", initial.frames);
-                }
+            for packet in packets {
+                match packet {
+                    Packet::Initial(initial) => {
+                        println!("Initial");
+                        println!("Packet Number: {:?}", initial.reconstructed_packet_number);
+                        //println!("Frames: {:?}", initial.frames);
+                    }
 
-                Packet::Handshake(handshake) => {
-                    println!("Handshake");
-                    println!("Packet Number: {:?}", handshake.reconstructed_packet_number);
-                    //println!("Frames: {:?}", handshake.frames);
+                    Packet::Handshake(handshake) => {
+                        println!("Handshake");
+                        println!("Packet Number: {:?}", handshake.reconstructed_packet_number);
+                        //println!("Frames: {:?}", handshake.frames);
+                    }
                 }
             }
 

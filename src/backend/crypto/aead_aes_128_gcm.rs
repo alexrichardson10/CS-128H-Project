@@ -2,7 +2,7 @@
 
 #[derive(Debug)]
 pub enum AeadError {
-    TooShort,
+    // TooShort,
     EncryptError,
     DecryptError
 }

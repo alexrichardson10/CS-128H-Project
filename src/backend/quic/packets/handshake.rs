@@ -1,22 +1,4 @@
-/*
-Handshake Packet {
-Header Form (1) = 1,
-Fixed Bit (1) = 1,
-Long Packet Type (2) = 2,
-Reserved Bits (2),
-Packet Number Length (2),
-Version (32),
-Destination Connection ID Length (8),
-Destination Connection ID (0..160),
-Source Connection ID Length (8),
-Source Connection ID (0..160),
-Length (i),
-Packet Number (8..32),
-Packet Payload (8..),
-}
-*/
 use crate::backend::crypto::quic::{KeySet, QuicKeySchedule};
-use crate::backend::crypto::tls::TlsKeySchedule;
 use crate::backend::crypto::{aead_aes_128_gcm, aes_128_ecb};
 use crate::backend::quic::frames::crypto::{Crypto, HandshakeType};
 use crate::backend::quic::frames::Frame;
@@ -192,17 +174,14 @@ impl HandshakePacket {
         frames.push(Frame::Crypto(Crypto::new(
             connection, HandshakeType::EncryptedExtensions
         )));
-        //connection.transcript.extend(frames[0].serialize());
 
         frames.push(Frame::Crypto(Crypto::new(
             connection, HandshakeType::Certificate
         )));
-        //connection.transcript.extend(frames[1].serialize());
 
         frames.push(Frame::Crypto(Crypto::new(
             connection, HandshakeType::CertificateVerify
         )));
-        //connection.transcript.extend(frames[2].serialize());
 
         frames.push(Frame::Crypto(Crypto::new(
             connection, HandshakeType::Finished

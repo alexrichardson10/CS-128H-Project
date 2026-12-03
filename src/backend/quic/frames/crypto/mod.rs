@@ -16,6 +16,7 @@ use crate::backend::server::connection::Connection;
 use crate::backend::utils::Serialize;
 
 #[repr(u8)]
+#[derive(Debug)]
 pub enum HandshakeType {
     // ClientHello = 1,
     ServerHello = 2,
@@ -243,6 +244,8 @@ impl Crypto {
         connection.crypto_offset += length as usize;
 
         let crypto_bytes: Option<Vec<u8>> = Some(crypto_data.serialize());
+
+        println!("Bytes for message {handshake_type:?} are {crypto_bytes:?}");
 
         connection.transcript.extend(crypto_bytes.as_ref().unwrap());
 

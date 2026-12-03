@@ -1,4 +1,4 @@
-use std::str::{Utf8Error};
+// use std::str::{Utf8Error};
 
 /// Converts a hexadecimal string into a vector, given its length in bytes.
 /// Only used in test cases so only compiles under test.
@@ -49,8 +49,8 @@ pub fn parse_long_string_into_evenly_spaced_lines() {
 #[derive(Debug)]
 pub enum ParseError {
     TooLarge,
-    MalformedRequest,
-    Utf8Error(Utf8Error)
+    //MalformedRequest,
+    //Utf8Error(Utf8Error)
 }
 
 /// This controls the Serialization for most of the things in the project, meaning I 
@@ -85,7 +85,7 @@ pub fn u64_to_vec(mut value: u64) -> Vec<u8> {
     result
 }
 
-pub fn add_one(mut value: Vec<u8>) -> Vec<u8> {
+/* pub fn add_one(mut value: Vec<u8>) -> Vec<u8> {
     if value.len() == 0 {
         return Vec::from([1]);
     }
@@ -103,7 +103,7 @@ pub fn add_one(mut value: Vec<u8>) -> Vec<u8> {
     value.insert(0, 1);
 
     value
-}
+} */
 
 pub fn push_sorted<T: PartialOrd>(arr: &mut Vec<T>, value: T) {
     for i in 0..arr.len() {
@@ -115,7 +115,7 @@ pub fn push_sorted<T: PartialOrd>(arr: &mut Vec<T>, value: T) {
     
     arr.push(value);
 }
-
+/*
 pub struct ParsedHttpObject {
     path: String,
     query: String,
@@ -153,4 +153,4 @@ impl From<Utf8Error> for ParseError {
     fn from(value: Utf8Error) -> Self {
         ParseError::Utf8Error(value)
     }
-}
+} */
