@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::backend::quic::frames::ack::Ack;
 use crate::backend::quic::frames::crypto::Crypto;
+use crate::backend::quic::frames::handshake_done::HandshakeDone;
 use crate::backend::quic::frames::new_connection_id::NewConnectionID;
 use crate::backend::quic::frames::padding::Padding;
 use crate::backend::quic::frames::ping::Ping;
@@ -14,6 +15,7 @@ pub mod ack;
 pub mod ping;
 pub mod new_connection_id;
 pub mod stream;
+pub mod handshake_done;
 
 #[derive(Debug)]
 pub enum ParseError {
@@ -50,6 +52,7 @@ pub enum Frame {
     Unimplemented(Unimplemented),
     NewConnectionID(NewConnectionID),
     Stream(Stream),
+    HandshakeDone(HandshakeDone),
 }
 
 impl Frame {
@@ -129,6 +132,7 @@ impl Frame {
                 Frame::Unimplemented(_) => {
                     continue
                 },
+                Frame::HandshakeDone(_) => {}
             }
 
             Stream::eval(connection, &mut streams_found);
@@ -152,6 +156,7 @@ impl Serialize for Frame {
             Frame::NewConnectionID(n) => n.serialize(),
             Frame::Unimplemented(u) => u.serialize(),
             Frame::Stream(s) => s.serialize(),
+            Frame::HandshakeDone(h) => h.serialize(),
         }
     }
 }

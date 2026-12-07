@@ -159,7 +159,8 @@ impl InitialPacket {
         if connection.initial_packet_numbers.highest_received.is_none() ||
             connection.initial_packet_numbers.highest_received.clone().unwrap() <
                 vec_to_u64(&packet_number).unwrap() {
-            connection.initial_packet_numbers.highest_received = Some(vec_to_u64(&packet_number).unwrap());
+            connection.initial_packet_numbers.highest_received = Some(vec_to_u64(&packet_number)
+                .unwrap());
         }
 
         push_sorted(
@@ -252,12 +253,12 @@ impl InitialPacket {
             0
         });
         let packet_number: Vec<u8> = u64_to_vec(
-            connection.initial_packet_numbers.highest_sent.unwrap())[0..4].to_vec();
+            connection.initial_packet_numbers.highest_sent.unwrap())[4..8].to_vec();
         let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
 
         let mut frames: Vec<Frame> = Vec::new();
         frames.push(Frame::Crypto(Crypto::new(connection, HandshakeType::ServerHello)));
-        frames.push(Frame::Ack(Ack::new(connection)));
+        frames.push(Frame::Ack(Ack::new(&connection.initial_packet_numbers)));
         frames.push(Frame::Padding(Padding::new(
             1200 - frames[0].serialize().len() - frames[1].serialize().len()
         )));

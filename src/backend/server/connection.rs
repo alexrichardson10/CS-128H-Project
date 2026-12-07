@@ -5,13 +5,13 @@ use crate::backend::quic::frames::Frame;
 use crate::backend::quic::frames::crypto::Crypto;
 use crate::backend::quic::packets::Packet;
 use crate::backend::quic::packets::Packet::{Handshake, Initial, OneRTT};
-use crate::backend::quic::packets::handshake::HandshakePacket;
+use crate::backend::quic::packets::handshake::{HandshakePacket, HandshakePacketType};
 use crate::backend::quic::packets::initial::InitialPacket;
 use crate::backend::quic::utils::ParseError;
 use std::collections::{BTreeMap, HashMap};
 use bimap::{BiMap};
 use crate::backend::quic::frames::stream::Stream;
-use crate::backend::quic::packets::one_rtt::OneRttPacket;
+use crate::backend::quic::packets::one_rtt::{OneRttPacket, OneRttPacketType};
 use crate::backend::utils::Serialize;
 
 #[derive(Default)]
@@ -59,6 +59,10 @@ pub struct Connection {
     pub crypto_offset: usize,
 
     pub dc_id_len: u8,
+
+    pub initial_ack_warranted: bool,
+    pub handshake_ack_warranted: bool,
+    pub one_rtt_ack_warranted: bool,
 }
 
 impl Connection {
@@ -172,6 +176,13 @@ impl Connection {
             }
         }
 
+        let ack: Option<Vec<Vec<u8>>> = self.make_ack();
+        if ack.is_some() {
+            for message in ack.unwrap() {
+                responses.push(message);
+            }
+        }
+
         if responses.len() == 0 {
             return Ok((packets_parsed, None));
         }
@@ -184,12 +195,9 @@ impl Connection {
     } */
     
     pub fn make_response(&mut self) -> Option<Vec<Vec<u8>>> {
-        if self.current_state == 0 {
-            return None;
-        }
-        
+        let mut responses: Vec<Vec<u8>> = Vec::new();
+
         if self.current_state == 1 {
-            let mut responses: Vec<Vec<u8>> = Vec::new();
 
             self.current_state = 2;
             responses.push(InitialPacket::make_response_to(self).serialize());
@@ -210,7 +218,8 @@ impl Connection {
                 &tls_key_schedule.server_handshake_traffic_secret.as_ref().unwrap(),
             );
 
-            responses.push(HandshakePacket::new(self).serialize());
+            responses.push(HandshakePacket::new(self, HandshakePacketType::Handshake)
+                .serialize());
 
             self.tls_key_schedule.derive_application_traffic_secrets(&self.transcript);
             self.quic_key_schedule.generate_application_secrets(
@@ -218,11 +227,44 @@ impl Connection {
                 self.tls_key_schedule.server_application_traffic_secret_0.as_ref().unwrap(),
             );
 
-            responses.push(OneRttPacket::new(self).serialize());
+            responses.push(OneRttPacket::new(self, OneRttPacketType::Control).serialize());
+        }
 
-            return Some(responses);
+        if !self.outgoing_streams.is_empty() {
+            responses.push(OneRttPacket::new(self, OneRttPacketType::Responses).serialize());
+            self.outgoing_streams.clear();
         }
         
-        None
+        if responses.len() == 0 {
+            return None;
+        }
+
+        Some(responses)
+    }
+
+    pub fn make_ack(&mut self) -> Option<Vec<Vec<u8>>> {
+        let mut responses: Vec<Vec<u8>> = Vec::new();
+
+        if self.initial_ack_warranted {
+
+        }
+
+        if self.handshake_ack_warranted && self.current_state < 3 {
+            responses.push(HandshakePacket::new(self, HandshakePacketType::Ack)
+                .serialize());
+
+            self.handshake_ack_warranted = false;
+        }
+
+        if self.one_rtt_ack_warranted {
+            responses.push(OneRttPacket::new(self, OneRttPacketType::Ack).serialize());
+            self.one_rtt_ack_warranted = false;
+        }
+
+        if responses.len() == 0 {
+            return None;
+        }
+
+        Some(responses)
     }
 }

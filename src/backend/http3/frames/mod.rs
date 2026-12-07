@@ -1,4 +1,6 @@
 pub mod settings;
+pub mod headers;
+pub mod data;
 
 use crate::backend::http3::frames::settings::Settings;
 use crate::backend::quic::utils::decode_variable_length_integer;

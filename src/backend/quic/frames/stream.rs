@@ -10,6 +10,7 @@ Stream Data (..),
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
+use crate::backend::http3;
 use crate::backend::http3::frames::Frame;
 use crate::backend::http3::frames::settings::Settings;
 use crate::backend::quic::frames::padding::Padding;
@@ -129,6 +130,18 @@ impl Stream {
                     }
 
                     println!("Stream {:x} data, {:?}", id, data);
+
+                    let parse_result: Option<Vec<u8>> = http3::parse_stream(&data);
+
+                    if parse_result.is_some() {
+                        connection.outgoing_streams.push(Stream {
+                            stream_id: id.clone(),
+                            offset: 0,
+                            fin: true,
+                            stream_data: parse_result.unwrap()
+                        });
+                    }
+
                     streams_to_remove.push(*id);
                 }
             }

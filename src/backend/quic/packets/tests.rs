@@ -156,7 +156,7 @@ pub fn client_initial() {
     let connection1_id: Vec<u8> = packet1_parsed.dc_id.clone();
     let connection1: &mut Connection = server.get_connection(connection1_id).unwrap();
 
-    let ack1: Ack = Ack::new(connection1);
+    let ack1: Ack = Ack::new(&connection1.initial_packet_numbers);
     println!("Ack: {:?}", ack1);
     println!("Serialized Ack: {:?}", ack1.serialize());
 

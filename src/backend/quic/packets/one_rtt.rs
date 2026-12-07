@@ -13,14 +13,22 @@ Packet Payload (8..),
 */
 use crate::backend::crypto::{aead_aes_128_gcm, aes_128_ecb};
 use crate::backend::crypto::quic::{KeySet, QuicKeySchedule};
+use crate::backend::quic::frames::ack::Ack;
 use crate::backend::quic::frames::crypto::{Crypto, HandshakeType};
 use crate::backend::quic::frames::Frame;
+use crate::backend::quic::frames::handshake_done::HandshakeDone;
 use crate::backend::quic::frames::stream::{Stream, StreamType};
 use crate::backend::quic::packets::initial::InitialPacket;
 use crate::backend::quic::packets::Packet;
 use crate::backend::quic::utils::{encode_variable_length_integer, reconstruct_packet_number};
 use crate::backend::server::connection::Connection;
-use crate::backend::utils::{u64_to_vec, Serialize};
+use crate::backend::utils::{u64_to_vec, Serialize, vec_to_u64, push_sorted};
+
+pub enum OneRttPacketType {
+    Control,
+    Responses,
+    Ack,
+}
 
 #[derive(Clone, Debug)]
 pub struct OneRttPacket {
@@ -100,6 +108,21 @@ impl OneRttPacket {
         *location = packet.len();
 
         let protected_first_byte = packet[0];
+        if !(frames.len() == 1 && matches!(&frames[0], Frame::Ack(_))) {
+            connection.one_rtt_ack_warranted = true;
+        }
+        if connection.one_rtt_packet_numbers.highest_received.is_none() ||
+            connection.one_rtt_packet_numbers.highest_received.clone().unwrap() <
+                vec_to_u64(&packet_number).unwrap() {
+            connection.one_rtt_packet_numbers.highest_received = Some(vec_to_u64(&packet_number)
+                .unwrap());
+        }
+
+        push_sorted(
+            &mut connection.one_rtt_packet_numbers.packets_received,
+            vec_to_u64(&packet_number).unwrap()
+        );
+        
 
         OneRttPacket {
             protected_first_byte,
@@ -121,7 +144,7 @@ impl OneRttPacket {
         }
     }
 
-    pub fn new(connection: &mut Connection) -> OneRttPacket {
+    pub fn new(connection: &mut Connection, frames_required: OneRttPacketType) -> OneRttPacket {
         // THIS IS PROBABLY BAD. SHOULD BE A SMARTER WAY FOR THIS!!!!
         let other: InitialPacket = match connection.packet_history[0].clone() {
             Packet::Initial(i) => i,
@@ -139,11 +162,25 @@ impl OneRttPacket {
                 0
             });
         let packet_number: Vec<u8> = u64_to_vec(
-            connection.one_rtt_packet_numbers.highest_sent.unwrap())[0..4].to_vec();
+            connection.one_rtt_packet_numbers.highest_sent.unwrap())[4..8].to_vec();
         let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
 
         let mut frames: Vec<Frame> = Vec::new();
-        frames.push(Frame::Stream(Stream::new(connection, StreamType::Control)));
+
+        match frames_required {
+            OneRttPacketType::Control => {
+                frames.push(Frame::HandshakeDone(HandshakeDone::new()));
+                frames.push(Frame::Stream(Stream::new(connection, StreamType::Control)));
+            }
+            OneRttPacketType::Responses => {
+                for response in connection.outgoing_streams.to_owned() {
+                    frames.push(Frame::Stream(response));
+                }
+            }
+            OneRttPacketType::Ack => {
+                frames.push(Frame::Ack(Ack::new(&connection.one_rtt_packet_numbers)));
+            }
+        }
 
         let mut packet_payload: Vec<u8> = Vec::new();
         for frame in &frames {

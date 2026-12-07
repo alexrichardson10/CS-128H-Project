@@ -1,5 +1,6 @@
 use crate::backend::crypto::quic::{KeySet, QuicKeySchedule};
 use crate::backend::crypto::{aead_aes_128_gcm, aes_128_ecb};
+use crate::backend::quic::frames::ack::Ack;
 use crate::backend::quic::frames::crypto::{Crypto, HandshakeType};
 use crate::backend::quic::frames::Frame;
 use crate::backend::quic::frames::ping::Ping;
@@ -7,7 +8,7 @@ use crate::backend::quic::packets::initial::InitialPacket;
 use crate::backend::quic::packets::Packet;
 use crate::backend::quic::utils::{decode_variable_length_integer, encode_variable_length_integer, reconstruct_packet_number};
 use crate::backend::server::connection::Connection;
-use crate::backend::utils::{u64_to_vec, Serialize};
+use crate::backend::utils::{u64_to_vec, Serialize, vec_to_u64, push_sorted};
 
 #[derive(Debug, Clone)]
 pub struct HandshakePacket {
@@ -35,6 +36,11 @@ pub struct HandshakePacket {
     pub associated_data: Vec<u8>,
 
     pub frames: Vec<Frame>,
+}
+
+pub enum HandshakePacketType {
+    Ack,
+    Handshake
 }
 
 impl HandshakePacket {
@@ -117,6 +123,22 @@ impl HandshakePacket {
 
         let frames: Vec<Frame> = Frame::parse(&packet_payload).unwrap();
 
+        if !(frames.len() == 1 && matches!(&frames[0], Frame::Ack(_))) {
+            connection.handshake_ack_warranted = true;
+        }
+
+        if connection.handshake_packet_numbers.highest_received.is_none() ||
+            connection.handshake_packet_numbers.highest_received.clone().unwrap() <
+                vec_to_u64(&packet_number).unwrap() {
+            connection.handshake_packet_numbers.highest_received = Some(vec_to_u64(&packet_number)
+                .unwrap());
+        }
+
+        push_sorted(
+            &mut connection.handshake_packet_numbers.packets_received,
+            vec_to_u64(&packet_number).unwrap()
+        );
+
         *location = end;
 
         let protected_first_byte = packet[0];
@@ -142,7 +164,8 @@ impl HandshakePacket {
         }
     }
 
-    pub fn new(connection: &mut Connection) -> HandshakePacket {
+    pub fn new(connection: &mut Connection, frames_required: HandshakePacketType)
+        -> HandshakePacket {
         // THIS IS PROBABLY BAD. SHOULD BE A SMARTER WAY FOR THIS!!!!
         let other: InitialPacket = match connection.packet_history[0].clone() {
             Packet::Initial(i) => i,
@@ -168,25 +191,32 @@ impl HandshakePacket {
                 0
             });
         let packet_number: Vec<u8> = u64_to_vec(
-            connection.handshake_packet_numbers.highest_sent.unwrap())[0..4].to_vec();
+            connection.handshake_packet_numbers.highest_sent.unwrap())[4..8].to_vec();
         let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
-
         let mut frames: Vec<Frame> = Vec::new();
-        frames.push(Frame::Crypto(Crypto::new(
-            connection, HandshakeType::EncryptedExtensions
-        )));
 
-        frames.push(Frame::Crypto(Crypto::new(
-            connection, HandshakeType::Certificate
-        )));
+        match frames_required {
+            HandshakePacketType::Handshake => {
+                frames.push(Frame::Crypto(Crypto::new(
+                    connection, HandshakeType::EncryptedExtensions
+                )));
 
-        frames.push(Frame::Crypto(Crypto::new(
-            connection, HandshakeType::CertificateVerify
-        )));
+                frames.push(Frame::Crypto(Crypto::new(
+                    connection, HandshakeType::Certificate
+                )));
 
-        frames.push(Frame::Crypto(Crypto::new(
-            connection, HandshakeType::Finished
-        )));
+                frames.push(Frame::Crypto(Crypto::new(
+                    connection, HandshakeType::CertificateVerify
+                )));
+
+                frames.push(Frame::Crypto(Crypto::new(
+                    connection, HandshakeType::Finished
+                )));
+            }
+            HandshakePacketType::Ack => {
+                frames.push(Frame::Ack(Ack::new(&connection.handshake_packet_numbers)))
+            }
+        }
 
         let mut packet_payload: Vec<u8> = Vec::new();
         for frame in &frames {
