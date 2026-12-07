@@ -71,7 +71,7 @@ pub fn decrypt (
     packet_protection_iv: &Vec<u8>,
     packet_number: &Vec<u8>,
     associated_data: &Vec<u8>,
-    cyphertext: &Vec<u8>,
+    ciphertext: &Vec<u8>,
     authentication_tag: &Vec<u8>
 ) -> Result<Vec<u8>, AeadError> {
     let mut nonce: Vec<u8> = packet_protection_iv.clone();
@@ -87,7 +87,7 @@ pub fn decrypt (
     let nonce: Array<u8, U12> = Array(<[u8; 12]>::try_from(nonce.clone()).unwrap());
     let n = Nonce::try_from(nonce).unwrap();
 
-    let mut text: Vec<u8> = cyphertext.clone();
+    let mut text: Vec<u8> = ciphertext.clone();
     for i in authentication_tag {
         text.push(*i);
     }

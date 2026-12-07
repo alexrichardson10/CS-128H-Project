@@ -1,5 +1,5 @@
 use crate::backend::quic::packets::Packet;
-use crate::backend::quic::utils::{ParseError, extract_dc_id};
+use crate::backend::quic::utils::{find_matching_connection, ParseError};
 use crate::backend::server::connection::Connection;
 use std::net::UdpSocket;
 
@@ -26,17 +26,20 @@ impl Server {
 
     pub fn parse_packet(&mut self, packet: &Vec<u8>)
         -> Result<(Vec<Packet>, Option<Vec<Vec<u8>>>), PacketParseError> {
-        let dc_id: Result<Vec<u8>, ParseError> = extract_dc_id(&packet);
+        let lookup_result: Option<&mut Connection> =
+            find_matching_connection(&mut self.connections, packet);
+
+        /*let dc_id: Result<Vec<u8>, ParseError> = extract_dc_id(&packet);
         if dc_id.is_err() {
             return Err(PacketParseError::BadDcId);
         }
         let dc_id: Vec<u8> = dc_id.unwrap();
 
-        let corresponding_connection: Option<&mut Connection> = self.get_connection(dc_id);
+        let corresponding_connection: Option<&mut Connection> = self.get_connection(dc_id);*/
         let connection: &mut Connection;
 
-        if corresponding_connection.is_some() {
-            connection = corresponding_connection.unwrap();
+        if lookup_result.is_some() {
+            connection = lookup_result.unwrap();
         } else {
             self.connections.push(Connection::new());
             connection = self.connections.last_mut().unwrap();
@@ -60,7 +63,8 @@ impl Server {
 
     pub fn get_connection(&mut self, dc_id: Vec<u8>) -> Option<&mut Connection> {
         for connection in self.connections.iter_mut() {
-            if connection.dc_ids.contains(&dc_id) {
+            if connection.c_ids.contains_right(&dc_id) {
+                println!("Connection found with dc_id {dc_id:?}");
                 return Some(connection);
             }
         }
@@ -102,6 +106,11 @@ impl Server {
                         println!("Handshake");
                         println!("Packet Number: {:?}", handshake.reconstructed_packet_number);
                         //println!("Frames: {:?}", handshake.frames);
+                    }
+                    
+                    Packet::OneRTT(one_rtt) => {
+                        println!("OneRTT");
+                        println!("Packet Number: {:?}", one_rtt.reconstructed_packet_number);
                     }
                 }
             }

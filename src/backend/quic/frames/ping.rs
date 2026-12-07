@@ -1,3 +1,4 @@
+use crate::backend::server::connection::Connection;
 use crate::backend::utils::Serialize;
 
 #[derive(Debug, Clone)]
@@ -9,6 +10,10 @@ impl Ping {
     pub fn from(_: &Vec<u8>, position: &mut usize) -> Ping {
         *position += 1;
 
+        Ping {}
+    }
+
+    pub fn new(_: &mut Connection) -> Ping {
         Ping {}
     }
 }

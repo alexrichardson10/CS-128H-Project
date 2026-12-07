@@ -50,6 +50,12 @@ pub struct QuicKeySchedule {
 
     pub client_handshake_keys: Option<KeySet>,
     pub server_handshake_keys: Option<KeySet>,
+
+    pub client_application_secret: Option<Vec<u8>>,
+    pub server_application_secret: Option<Vec<u8>>,
+
+    pub client_application_keys: Option<KeySet>,
+    pub server_application_keys: Option<KeySet>,
 }
 
 impl QuicKeySchedule {
@@ -105,6 +111,22 @@ impl QuicKeySchedule {
         ));
 
         self.server_handshake_keys = Some(KeySet::new(
+            server_secret
+        ));
+    }
+
+    pub fn generate_application_secrets(
+        &mut self,
+        client_secret: &Vec<u8>,
+        server_secret: &Vec<u8>) {
+        self.client_application_secret = Some(client_secret.clone());
+        self.server_application_secret = Some(server_secret.clone());
+
+        self.client_application_keys = Some(KeySet::new(
+            client_secret
+        ));
+
+        self.server_application_keys = Some(KeySet::new(
             server_secret
         ));
     }

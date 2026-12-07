@@ -85,17 +85,17 @@ impl EncryptedExtensions {
         parameters.push(Parameter {
             id: 0x04,
             // intentionally massive so I don't have to care
-            data: encode_variable_length_integer(8, 0xffffff).unwrap()
+            data: encode_variable_length_integer(8, 0x0fff).unwrap()
         });
 
         parameters.push(Parameter {
             id: 0x06,
-            data: encode_variable_length_integer(8, 0xffffff).unwrap()
+            data: encode_variable_length_integer(8, 0x0fff).unwrap()
         });
 
         parameters.push(Parameter {
             id: 0x07,
-            data: encode_variable_length_integer(8, 0xffffff).unwrap()
+            data: encode_variable_length_integer(8, 0x0fff).unwrap()
         });
 
         parameters.push(Parameter {

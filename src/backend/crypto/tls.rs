@@ -12,8 +12,9 @@ pub struct TlsKeySchedule {
     pub client_handshake_traffic_secret: Option<Vec<u8>>,
     pub server_handshake_traffic_secret: Option<Vec<u8>>,
     master_secret: Option<Vec<u8>>,
-    //client_application_traffic_secret_0: Option<Vec<u8>>,
-    //server_application_traffic_secret_0: Option<Vec<u8>>,
+
+    pub client_application_traffic_secret_0: Option<Vec<u8>>,
+    pub server_application_traffic_secret_0: Option<Vec<u8>>,
     //exporter_master_secret: Option<Vec<u8>>,
     //resumption_master_secret: Option<Vec<u8>>
 }
@@ -71,7 +72,7 @@ impl TlsKeySchedule {
         );
     }
 
-    pub fn derive_handshake_traffic_secret(&mut self, transcript: &Vec<u8>) {
+    pub fn derive_handshake_traffic_secrets(&mut self, transcript: &Vec<u8>) {
         // let hashed_transcript: Vec<u8> = Sha256::digest(transcript).to_vec();
 
         self.client_handshake_traffic_secret = Some(
@@ -86,6 +87,24 @@ impl TlsKeySchedule {
             derive_secret(
                 self.handshake_secret.as_ref().unwrap(),
                 String::from("s hs traffic"),
+                transcript
+            )
+        );
+    }
+
+    pub fn derive_application_traffic_secrets(&mut self, transcript: &Vec<u8>) {
+        self.client_application_traffic_secret_0 = Some(
+            derive_secret(
+                self.master_secret.as_ref().unwrap(),
+                String::from("c ap traffic"),
+                transcript
+            )
+        );
+
+        self.server_application_traffic_secret_0 = Some(
+            derive_secret(
+                self.master_secret.as_ref().unwrap(),
+                String::from("s ap traffic"),
                 transcript
             )
         );

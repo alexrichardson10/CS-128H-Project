@@ -4,11 +4,14 @@ use crate::backend::crypto::tls::TlsKeySchedule;
 use crate::backend::quic::frames::Frame;
 use crate::backend::quic::frames::crypto::Crypto;
 use crate::backend::quic::packets::Packet;
-use crate::backend::quic::packets::Packet::{Handshake, Initial};
+use crate::backend::quic::packets::Packet::{Handshake, Initial, OneRTT};
 use crate::backend::quic::packets::handshake::HandshakePacket;
 use crate::backend::quic::packets::initial::InitialPacket;
 use crate::backend::quic::utils::ParseError;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap};
+use bimap::{BiMap};
+use crate::backend::quic::frames::stream::Stream;
+use crate::backend::quic::packets::one_rtt::OneRttPacket;
 use crate::backend::utils::Serialize;
 
 #[derive(Default)]
@@ -30,22 +33,32 @@ pub struct Connection {
     // I'm tired and this is easy. Too Bad! ;)
     pub legacy_session_id: Vec<u8>,
 
-    pub dc_ids: HashSet<Vec<u8>>,
+    pub c_ids: BiMap<u64, Vec<u8>>,
+    pub next_cid: u64,
 
     pub initial_packet_numbers: PacketNumbers,
     pub handshake_packet_numbers: PacketNumbers,
+    pub one_rtt_packet_numbers: PacketNumbers,
 
     pub transcript: Vec<u8>,
 
     pub pending_crypto_stream: Vec<Crypto>,
-    // pub pending_streams: Vec<>,
+    pub pending_streams: HashMap<u64, BTreeMap<u64, Stream>>,
+    pub outgoing_streams: Vec<Stream>,
+
+    pub server_control_stream: Option<u64>,
+    pub client_control_stream: Option<u64>,
+    pub used_streams: Vec<u64>,
+    pub stream_data_sent: HashMap<u64, u64>,
 
     // storing this is DEFINITELY not necessary, but I'm going to do it anyway.
     pub packet_history: Vec<Packet>,
     
     pub current_state: u8, // a flag to determine what to send next
 
-    pub crypto_offset: usize
+    pub crypto_offset: usize,
+
+    pub dc_id_len: u8,
 }
 
 impl Connection {
@@ -131,7 +144,31 @@ impl Connection {
                     break 'outer_parse;
                 }
 
-                todo!();
+                if packet[position] & 128 == 0 {
+                    let parsed_packet: OneRttPacket = OneRttPacket::from(
+                        self,
+                        packet,
+                        &mut position
+                    );
+
+                    let mut frames: Vec<Frame> = parsed_packet.frames.clone();
+
+                    println!("1-RTT Packet Frames: {:?}", frames);
+
+                    self.packet_history.push(OneRTT(parsed_packet));
+                    Frame::eval(self, &mut frames);
+
+                    let response: Option<Vec<Vec<u8>>> = self.make_response();
+
+                    if response.is_some() {
+                        for message in response.unwrap() {
+                            responses.push(message);
+                        }
+                    }
+
+                    packets_parsed += 1;
+                    continue 'outer_parse;
+                }
             }
         }
 
@@ -164,7 +201,7 @@ impl Connection {
             self.tls_key_schedule.derive_handshake_secret(
                 shared_key,
             );
-            self.tls_key_schedule.derive_handshake_traffic_secret(&self.transcript);
+            self.tls_key_schedule.derive_handshake_traffic_secrets(&self.transcript);
 
             let tls_key_schedule: &TlsKeySchedule = &self.tls_key_schedule;
 
@@ -174,6 +211,14 @@ impl Connection {
             );
 
             responses.push(HandshakePacket::new(self).serialize());
+
+            self.tls_key_schedule.derive_application_traffic_secrets(&self.transcript);
+            self.quic_key_schedule.generate_application_secrets(
+                self.tls_key_schedule.client_application_traffic_secret_0.as_ref().unwrap(),
+                self.tls_key_schedule.server_application_traffic_secret_0.as_ref().unwrap(),
+            );
+
+            responses.push(OneRttPacket::new(self).serialize());
 
             return Some(responses);
         }
