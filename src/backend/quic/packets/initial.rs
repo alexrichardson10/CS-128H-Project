@@ -1,5 +1,7 @@
 use crate::backend::crypto::quic::{KeySet, QuicKeySchedule};
 use crate::backend::crypto::{aead_aes_128_gcm, aes_128_ecb};
+use crate::backend::crypto::aead_aes_128_gcm::AeadError;
+use crate::backend::crypto::aead_aes_128_gcm::AeadError::DecryptError;
 use crate::backend::quic::frames::Frame;
 use crate::backend::quic::frames::ack::Ack;
 use crate::backend::quic::frames::crypto::{Crypto, HandshakeType};
@@ -67,6 +69,8 @@ impl InitialPacket {
         *location += 1;
         let dc_id: Vec<u8> = packet[*location..(*location + dc_id_len as usize)].to_vec();
         *location += dc_id_len as usize;
+        
+        connection.dc_id_len = dc_id_len;
 
         let sc_id_len: u8 = packet[*location];
         *location += 1;
@@ -88,8 +92,13 @@ impl InitialPacket {
         // *location's start is now the beginning of the packet_number field
         let sample: [u8; 16] = packet[(*location + 4)..(*location + 20)].try_into().unwrap();
 
+        if connection.quic_key_schedule.client_initial_keys.is_none() {
+            connection.quic_key_schedule = QuicKeySchedule::from(&dc_id);
+        }
+
         // fun crypto stuff :(
-        let key_schedule: QuicKeySchedule = QuicKeySchedule::from(&dc_id);
+        let key_schedule: &QuicKeySchedule = &connection.quic_key_schedule;
+
         let client_initial_keys: KeySet = key_schedule.client_initial_keys.clone().unwrap();
         let mask: [u8; 5] = aes_128_ecb::encrypt(
             client_initial_keys.hp.try_into().unwrap(),
@@ -120,28 +129,38 @@ impl InitialPacket {
         // this function doesn't work yet
         let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
 
-        let packet_payload: Vec<u8> = aead_aes_128_gcm::decrypt(
+        let packet_payload: Result<Vec<u8>, AeadError> = aead_aes_128_gcm::decrypt(
             &client_initial_keys.key,
             &client_initial_keys.iv,
             &reconstructed_packet_number,
             &associated_data,
             &encrypted_packet_payload,
             &(authentication_tag.try_into().unwrap())
-        ).unwrap();
+        );
+
+        if packet_payload.is_err() {
+            println!("packet_payload error");
+        }
+
+        let packet_payload: Vec<u8> = packet_payload.unwrap();
 
         let frames: Vec<Frame> = Frame::parse(&packet_payload).unwrap();
 
         let protected_first_byte = packet[0];
 
         // Updates the connection's state
-        if connection.quic_key_schedule.server_handshake_keys.is_none() {
-            connection.quic_key_schedule = key_schedule;
+        /*if connection.quic_key_schedule.server_handshake_keys.is_none() {
+            connection.quic_key_schedule = *key_schedule.clone();
+        }*/
+        if !connection.c_ids.contains_right(&dc_id) {
+            connection.c_ids.insert(connection.next_cid, dc_id.clone());
+            connection.next_cid += 1;
         }
-        connection.dc_ids.insert(dc_id.clone());
         if connection.initial_packet_numbers.highest_received.is_none() ||
             connection.initial_packet_numbers.highest_received.clone().unwrap() <
                 vec_to_u64(&packet_number).unwrap() {
-            connection.initial_packet_numbers.highest_received = Some(vec_to_u64(&packet_number).unwrap());
+            connection.initial_packet_numbers.highest_received = Some(vec_to_u64(&packet_number)
+                .unwrap());
         }
 
         push_sorted(
@@ -234,12 +253,12 @@ impl InitialPacket {
             0
         });
         let packet_number: Vec<u8> = u64_to_vec(
-            connection.initial_packet_numbers.highest_sent.unwrap())[0..4].to_vec();
+            connection.initial_packet_numbers.highest_sent.unwrap())[4..8].to_vec();
         let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
 
         let mut frames: Vec<Frame> = Vec::new();
         frames.push(Frame::Crypto(Crypto::new(connection, HandshakeType::ServerHello)));
-        frames.push(Frame::Ack(Ack::new(connection)));
+        frames.push(Frame::Ack(Ack::new(&connection.initial_packet_numbers)));
         frames.push(Frame::Padding(Padding::new(
             1200 - frames[0].serialize().len() - frames[1].serialize().len()
         )));

@@ -245,7 +245,7 @@ impl Crypto {
 
         let crypto_bytes: Option<Vec<u8>> = Some(crypto_data.serialize());
 
-        println!("Bytes for message {handshake_type:?} are {crypto_bytes:?}");
+        // println!("Bytes for message {handshake_type:?} are {crypto_bytes:?}");
 
         connection.transcript.extend(crypto_bytes.as_ref().unwrap());
 

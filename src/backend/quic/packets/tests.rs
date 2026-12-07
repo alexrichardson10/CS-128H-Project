@@ -10,7 +10,7 @@ use crate::backend::server::connection::Connection;
 use crate::backend::utils::{Serialize, string_to_vec};
 
 #[test]
-/// Parses variable_length_integers from packet headers using the test vectors at
+/// Parses variable_length_integers from packet frames using the test vectors at
 /// https://www.rfc-editor.org/info/rfc9000/#section-a.1
 pub fn variable_length_integers() {
     let num_1_vec: Vec<u8> = string_to_vec("c2197c5eff14e88c", 8);
@@ -156,7 +156,7 @@ pub fn client_initial() {
     let connection1_id: Vec<u8> = packet1_parsed.dc_id.clone();
     let connection1: &mut Connection = server.get_connection(connection1_id).unwrap();
 
-    let ack1: Ack = Ack::new(connection1);
+    let ack1: Ack = Ack::new(&connection1.initial_packet_numbers);
     println!("Ack: {:?}", ack1);
     println!("Serialized Ack: {:?}", ack1.serialize());
 

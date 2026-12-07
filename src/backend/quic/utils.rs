@@ -1,6 +1,7 @@
 //!
 
 use num_traits::pow;
+use crate::backend::server::connection::Connection;
 
 #[derive(Debug)]
 pub enum ParseError {
@@ -72,33 +73,63 @@ pub fn reconstruct_packet_number(truncated_packet_number: &Vec<u8>) -> Vec<u8> {
     truncated_packet_number.clone()
 }
 
-pub fn extract_dc_id(packet: &Vec<u8>) -> Result<Vec<u8>, ParseError> {
-    if packet.len() == 0 {
-        return Err(ParseError::Empty);
+pub fn find_matching_connection<'a>(connections: &'a mut Vec<Connection>, packet: &Vec<u8>)
+    -> Option<&'a mut Connection> {
+    if packet.is_empty() {
+        return None;
     }
 
-    // long headers
-    if packet[0] & 128 == 128 {
-        if packet.len() < 6 {
-            return Err(ParseError::TooShort);
+    for connection in connections {
+        'b: for id in connection.c_ids.right_values() {
+            let len: usize = id.len();
+
+            if packet[0] & 128 == 128 {
+                if packet.len() < 6 {
+                    continue 'b;
+                }
+
+                let dc_id_len: u8 = packet[5];
+
+                if packet.len() < 6 + dc_id_len as usize {
+                    continue 'b;
+                }
+
+                if packet[6..(6 + dc_id_len as usize)] == *id {
+                    return Some(connection);
+                }
+            }
+
+            /* println!("Packet DCID candidates:");
+
+            for id in connection.c_ids.right_values() {
+                let len = id.len() as usize;
+
+                println!(
+                    "Stored CID: {:02x?}, stored length: {}, actual length: {}",
+                    id,
+                    len,
+                    id.len()
+                );
+
+                if packet.len() >= 1 + len {
+                    println!(
+                        "Packet CID: {:02x?}",
+                        &packet[1..1 + len]
+                    );
+                }
+            } */
+
+             {
+                if packet.len() < 1 + len as usize {
+                    continue 'b;
+                }
+
+                if packet[1..(1 + len as usize)] == *id {
+                    return Some(connection);
+                }
+            }
         }
-
-        let dc_id_len: u8 = packet[5];
-
-        if packet.len() < 6 + dc_id_len as usize {
-            return Err(ParseError::TooShort);
-        }
-
-        Ok(packet[6..(6 + dc_id_len as usize)].to_vec())
     }
 
-    // short headers
-    else {
-        // I'm always going to issue a dc-id of 8 bytes, so extracting this is easy
-        if packet.len() < 9 {
-            return Err(ParseError::TooShort);
-        }
-
-        Ok(packet[1..9].to_vec())
-    }
+    None
 }

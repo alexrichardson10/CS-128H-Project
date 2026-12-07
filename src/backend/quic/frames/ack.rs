@@ -1,5 +1,5 @@
 use crate::backend::quic::utils::{decode_variable_length_integer, encode_variable_length_integer};
-use crate::backend::server::connection::Connection;
+use crate::backend::server::connection::{Connection, PacketNumbers};
 use crate::backend::utils::Serialize;
 
 #[derive(Debug, Clone)]
@@ -71,14 +71,14 @@ impl Ack {
         }
     }
 
-    pub fn new(connection: &Connection) -> Ack {
+    pub fn new(packet_numbers: &PacketNumbers) -> Ack {
         let mut ack_range_count: u64 = 0;
         let mut ack_ranges: Vec<(u64, u64)> = Vec::new();
         let mut prev_seen: u64 = 0;
         let mut run: u64 = 0;
         let mut gap: u64 = 0;
 
-        for num in connection.initial_packet_numbers.packets_received.clone().iter().rev() {
+        for num in packet_numbers.packets_received.clone().iter().rev() {
             if run == 0 && gap == 0 {
                 run += 1;
                 prev_seen = *num;
@@ -108,7 +108,7 @@ impl Ack {
         let first_ack_range: u64 = run;
 
         let ack_type: u8 = 0x02;
-        let largest_acknowledged: u64 = connection.initial_packet_numbers.highest_received.clone().unwrap();
+        let largest_acknowledged: u64 = packet_numbers.highest_received.clone().unwrap();
         let ack_delay: u64 = 0;
 
         let ect0_count: Option<u64> = None;
