@@ -129,8 +129,6 @@ impl Stream {
                         data.append(&mut s.stream_data);
                     }
 
-                    println!("Stream {:x} data, {:?}", id, data);
-
                     let parse_result: Option<Vec<u8>> = http3::parse_stream(&data);
 
                     if parse_result.is_some() {

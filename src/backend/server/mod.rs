@@ -64,7 +64,7 @@ impl Server {
     pub fn get_connection(&mut self, dc_id: Vec<u8>) -> Option<&mut Connection> {
         for connection in self.connections.iter_mut() {
             if connection.c_ids.contains_right(&dc_id) {
-                println!("Connection found with dc_id {dc_id:?}");
+                // println!("Connection found with dc_id {dc_id:?}");
                 return Some(connection);
             }
         }

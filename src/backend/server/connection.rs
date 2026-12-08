@@ -97,7 +97,7 @@ impl Connection {
 
                     let mut frames: Vec<Frame> = parsed_packet.frames.clone();
 
-                    println!("Initial Packet Frames: {:?}", frames);
+                    // println!("Initial Packet Frames: {:?}", frames);
 
                     self.packet_history.push(Initial(parsed_packet));
                     Frame::eval(self, &mut frames);
@@ -123,7 +123,7 @@ impl Connection {
 
                     let mut frames: Vec<Frame> = parsed_packet.frames.clone();
 
-                    println!("Handshake Packet Frames: {:?}", frames);
+                    // println!("Handshake Packet Frames: {:?}", frames);
 
                     self.packet_history.push(Handshake(parsed_packet));
                     Frame::eval(self, &mut frames);
@@ -157,7 +157,7 @@ impl Connection {
 
                     let mut frames: Vec<Frame> = parsed_packet.frames.clone();
 
-                    println!("1-RTT Packet Frames: {:?}", frames);
+                    // println!("1-RTT Packet Frames: {:?}", frames);
 
                     self.packet_history.push(OneRTT(parsed_packet));
                     Frame::eval(self, &mut frames);

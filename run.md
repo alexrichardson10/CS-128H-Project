@@ -14,3 +14,4 @@
 4. Run `cargo run`
 5. Optionally, open Wireshark and start a capture on the Loopback interface with filter `udp.port == 12345`. This allows you to see more about what's happening under the hood, but is in no way required to run the program.
 6. Open Firefox and navigate to https://127.0.0.1:12345/index.html.
+7. Note- Sometimes the program must be ran and the page must be loaded several times to load properly.
