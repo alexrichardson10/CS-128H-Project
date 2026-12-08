@@ -110,7 +110,15 @@ impl HandshakePacket {
         let encrypted_packet_payload: Vec<u8> = packet[*location..(end - 16)].to_vec();
         let authentication_tag: [u8; 16] = packet[(end - 16)..end].try_into().unwrap();
 
-        let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
+        let reconstructed_packet_number: Vec<u8> = 
+            if connection.handshake_packet_numbers.highest_received.is_some() {
+                reconstruct_packet_number(
+                    connection.handshake_packet_numbers.highest_received.unwrap(),
+                    &packet_number
+                )
+            } else {
+                packet_number.clone()
+            };
 
         let packet_payload: Vec<u8> = aead_aes_128_gcm::decrypt(
             &client_handshake_keys.key,
@@ -192,7 +200,7 @@ impl HandshakePacket {
             });
         let packet_number: Vec<u8> = u64_to_vec(
             connection.handshake_packet_numbers.highest_sent.unwrap())[4..8].to_vec();
-        let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
+        let reconstructed_packet_number: Vec<u8> = packet_number.clone();
         let mut frames: Vec<Frame> = Vec::new();
 
         match frames_required {
