@@ -126,8 +126,15 @@ impl InitialPacket {
 
         *location = end;
 
-        // this function doesn't work yet
-        let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
+        let reconstructed_packet_number: Vec<u8> =
+            if connection.initial_packet_numbers.highest_received.is_some() {
+                reconstruct_packet_number(
+                    connection.initial_packet_numbers.highest_received.unwrap(),
+                    &packet_number
+                )
+            } else {
+                packet_number.clone()
+            };
 
         let packet_payload: Result<Vec<u8>, AeadError> = aead_aes_128_gcm::decrypt(
             &client_initial_keys.key,
@@ -254,7 +261,7 @@ impl InitialPacket {
         });
         let packet_number: Vec<u8> = u64_to_vec(
             connection.initial_packet_numbers.highest_sent.unwrap())[4..8].to_vec();
-        let reconstructed_packet_number: Vec<u8> = reconstruct_packet_number(&packet_number);
+        let reconstructed_packet_number: Vec<u8> = packet_number.clone();
 
         let mut frames: Vec<Frame> = Vec::new();
         frames.push(Frame::Crypto(Crypto::new(connection, HandshakeType::ServerHello)));

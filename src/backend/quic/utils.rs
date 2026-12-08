@@ -2,6 +2,7 @@
 
 use num_traits::pow;
 use crate::backend::server::connection::Connection;
+use crate::backend::utils::{u64_to_vec, vec_to_u64};
 
 #[derive(Debug)]
 pub enum ParseError {
@@ -66,11 +67,60 @@ pub fn encode_variable_length_integer(length: usize, value: u64) -> Result<Vec<u
     Ok(value_vec)
 }
 
-/// THIS IS UNSAFE.
-/// THE PACKET NUMBER REPRESENTATION TRANSMITTED IS NOT GUARANTEED TO BE COMPLETE.
-/// TODO!() FIX THIS!!!!!!!
-pub fn reconstruct_packet_number(truncated_packet_number: &Vec<u8>) -> Vec<u8> {
-    truncated_packet_number.clone()
+/* DecodePacketNumber(largest_pn, truncated_pn, pn_nbits):
+expected_pn  = largest_pn + 1
+pn_win       = 1 << pn_nbits
+pn_hwin      = pn_win / 2
+pn_mask      = pn_win - 1
+// The incoming packet number should be greater than
+// expected_pn - pn_hwin and less than or equal to
+// expected_pn + pn_hwin
+//
+// This means we cannot just strip the trailing bits from
+// expected_pn and add the truncated_pn because that might
+// yield a value outside the window.
+//
+// The following code calculates a candidate value and
+// makes sure it's within the packet number window.
+// Note the extra checks to prevent overflow and underflow.
+candidate_pn = (expected_pn & ~pn_mask) | truncated_pn
+if candidate_pn <= expected_pn - pn_hwin and
+candidate_pn < (1 << 62) - pn_win:
+return candidate_pn + pn_win
+if candidate_pn > expected_pn + pn_hwin and
+candidate_pn >= pn_win:
+return candidate_pn - pn_win
+return candidate_pn
+*/
+pub fn reconstruct_packet_number(
+    largest_received: u64,
+    truncated_packet_number: &Vec<u8>,
+) -> Vec<u8> {
+    let expected_pn: i128 = largest_received as i128 + 1;
+    let pn_win: i128 = 1 << (truncated_packet_number.len() * 8) as u64;
+    let pn_h_win: i128  = pn_win / 2;
+    let pn_mask: i128 = pn_win - 1;
+    let truncated_packet_number: i128 = vec_to_u64(truncated_packet_number).unwrap() as i128;
+
+    let candidate_pn: i128 = (expected_pn & !pn_mask) | truncated_packet_number;
+
+    if candidate_pn <= expected_pn - pn_h_win && candidate_pn < (1 << 62) - pn_win {
+        return u64_to_vec((candidate_pn + pn_win) as u64);
+    }
+
+    if candidate_pn > expected_pn + pn_h_win && candidate_pn >= pn_win {
+        return u64_to_vec((candidate_pn - pn_win) as u64);
+    }
+
+    u64_to_vec(candidate_pn as u64)
+}
+
+#[test]
+fn test_reconstruct_packet_number() {
+    let largest_received: u64 = 0;
+    let truncated_packet_number: Vec<u8> = Vec::from([1]);
+
+    println!("{:?}", reconstruct_packet_number(largest_received, &truncated_packet_number));
 }
 
 pub fn find_matching_connection<'a>(connections: &'a mut Vec<Connection>, packet: &Vec<u8>)
