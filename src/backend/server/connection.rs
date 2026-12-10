@@ -28,7 +28,7 @@ pub struct Connection {
     pub keys: Keys,
     pub tls_key_schedule: TlsKeySchedule,
     pub quic_key_schedule: QuicKeySchedule,
-    
+
     // probably a better way to store this or way I can get it from what's already here, but
     // I'm tired and this is easy. Too Bad! ;)
     pub legacy_session_id: Vec<u8>,
@@ -53,7 +53,7 @@ pub struct Connection {
 
     // storing this is DEFINITELY not necessary, but I'm going to do it anyway.
     pub packet_history: Vec<Packet>,
-    
+
     pub current_state: u8, // a flag to determine what to send next
 
     pub crypto_offset: usize,
@@ -77,7 +77,7 @@ impl Connection {
     /// Parses a packet sent from a client, updates the connection's state accordingly, 
     /// may or may not return a packet to send to client 
     pub fn parse_packet(&mut self, packet: &Vec<u8>)
-        -> Result<(usize, Option<Vec<Vec<u8>>>), ParseError> {
+                        -> Result<(usize, Option<Vec<Vec<u8>>>), ParseError> {
         if packet.is_empty() {
             return Err(ParseError::Empty);
         }
@@ -97,7 +97,7 @@ impl Connection {
 
                     let mut frames: Vec<Frame> = parsed_packet.frames.clone();
 
-                    // println!("Initial Packet Frames: {:?}", frames);
+                    println!("Initial Packet Frames: {:?}", frames);
 
                     self.packet_history.push(Initial(parsed_packet));
                     Frame::eval(self, &mut frames);
@@ -123,7 +123,7 @@ impl Connection {
 
                     let mut frames: Vec<Frame> = parsed_packet.frames.clone();
 
-                    // println!("Handshake Packet Frames: {:?}", frames);
+                    println!("Handshake Packet Frames: {:?}", frames);
 
                     self.packet_history.push(Handshake(parsed_packet));
                     Frame::eval(self, &mut frames);
@@ -157,7 +157,7 @@ impl Connection {
 
                     let mut frames: Vec<Frame> = parsed_packet.frames.clone();
 
-                    // println!("1-RTT Packet Frames: {:?}", frames);
+                    println!("1-RTT Packet Frames: {:?}", frames);
 
                     self.packet_history.push(OneRTT(parsed_packet));
                     Frame::eval(self, &mut frames);
@@ -193,9 +193,32 @@ impl Connection {
     /* pub fn eval_frames(&mut self, frames: &mut Vec<Frame>) {
         Frame::eval(self, frames);
     } */
-    
+
     pub fn make_response(&mut self) -> Option<Vec<Vec<u8>>> {
         let mut responses: Vec<Vec<u8>> = Vec::new();
+
+        if self.current_state == 3 {
+            if matches!(self.packet_history.last().unwrap(), Handshake(_)) {
+                let h: &HandshakePacket = match self.packet_history.last().unwrap() {
+                    Handshake(h) => h,
+                    _ => unreachable!(),
+                };
+
+                let mut found_crypto: bool = false;
+                for frame in h.frames.clone() {
+                    if matches!(frame, Frame::Crypto(c)) {
+                        found_crypto = true;
+                        break;
+                    }
+                }
+
+                if found_crypto {
+                    responses.push(
+                        OneRttPacket::new(self, OneRttPacketType::HandshakeDone).serialize());
+                    self.current_state = 4;
+                }
+            }
+        }
 
         if self.current_state == 1 {
 
@@ -234,7 +257,7 @@ impl Connection {
             responses.push(OneRttPacket::new(self, OneRttPacketType::Responses).serialize());
             self.outgoing_streams.clear();
         }
-        
+
         if responses.len() == 0 {
             return None;
         }

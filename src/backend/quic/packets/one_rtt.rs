@@ -17,6 +17,7 @@ use crate::backend::quic::frames::ack::Ack;
 use crate::backend::quic::frames::crypto::{Crypto, HandshakeType};
 use crate::backend::quic::frames::Frame;
 use crate::backend::quic::frames::handshake_done::HandshakeDone;
+use crate::backend::quic::frames::padding::Padding;
 use crate::backend::quic::frames::stream::{Stream, StreamType};
 use crate::backend::quic::packets::initial::InitialPacket;
 use crate::backend::quic::packets::Packet;
@@ -28,6 +29,7 @@ pub enum OneRttPacketType {
     Control,
     Responses,
     Ack,
+    HandshakeDone,
 }
 
 #[derive(Clone, Debug)]
@@ -53,7 +55,7 @@ pub struct OneRttPacket {
 
 impl OneRttPacket {
     pub fn from(connection: &mut Connection, packet: &Vec<u8>, location: &mut usize)
-        -> OneRttPacket {
+                -> OneRttPacket {
         let start: usize = *location;
         *location += 1; // this bypasses the first byte, which is currently protected
 
@@ -110,7 +112,7 @@ impl OneRttPacket {
             &encrypted_packet_payload,
             &(authentication_tag.try_into().unwrap())
         ).unwrap();
-        
+
         let frames: Vec<Frame> = Frame::parse(&packet_payload).unwrap();
 
         *location = packet.len();
@@ -130,7 +132,7 @@ impl OneRttPacket {
             &mut connection.one_rtt_packet_numbers.packets_received,
             vec_to_u64(&packet_number).unwrap()
         );
-        
+
 
         OneRttPacket {
             protected_first_byte,
@@ -177,7 +179,6 @@ impl OneRttPacket {
 
         match frames_required {
             OneRttPacketType::Control => {
-                frames.push(Frame::HandshakeDone(HandshakeDone::new()));
                 frames.push(Frame::Stream(Stream::new(connection, StreamType::Control)));
             }
             OneRttPacketType::Responses => {
@@ -187,6 +188,10 @@ impl OneRttPacket {
             }
             OneRttPacketType::Ack => {
                 frames.push(Frame::Ack(Ack::new(&connection.one_rtt_packet_numbers)));
+            }
+            OneRttPacketType::HandshakeDone => {
+                frames.push(Frame::HandshakeDone(HandshakeDone::new()));
+                frames.push(Frame::Padding(Padding::new(15)));
             }
         }
 
@@ -227,7 +232,7 @@ impl OneRttPacket {
         for i in 0..packet_number.len() {
             protected_packet_number[i] ^= mask[i + 1];
         }
-        
+
         OneRttPacket {
             protected_first_byte,
             first_byte,
